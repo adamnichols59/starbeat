@@ -233,6 +233,48 @@ h2{font-size:clamp(26px,5vw,34px)}
 html,body{overscroll-behavior:none}
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea{-webkit-user-select:text;user-select:text}
+
+/* ---------- block builder ---------- */
+.wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:12px}
+.wcard{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:8px;align-content:start}
+.wcard .thumb{aspect-ratio:1.6;border-radius:8px;background:linear-gradient(#1d1546,#3a2670);display:grid;place-items:center;overflow:hidden;border:1px solid var(--line)}
+.wcard .thumb img{width:100%;height:100%;object-fit:cover;image-rendering:auto}
+.wcard .thumb.empty{border-style:dashed;color:var(--muted);font-weight:600}
+.wcard h3{font-size:20px;margin:0}
+.wcard .row{gap:8px}
+.wcard .btn{flex:1}
+.btn.small{min-height:40px;padding:6px 12px;font-size:15px}
+.btn.danger{border-color:var(--tricky)}
+.bgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}
+.btile{display:flex;gap:10px;align-items:center;background:var(--panel2);border:2px solid var(--line);border-radius:10px;padding:8px;text-align:left;font-size:14px;line-height:1.25}
+.btile img,.btile .lock{width:36px;height:36px;image-rendering:pixelated;border-radius:4px;flex:none}
+.btile .lock{background:#14102e;display:grid;place-items:center;border:1px solid var(--line)}
+.btile.locked{opacity:.75}
+.btile b{display:block;font-size:15px}
+.btile .bar{height:6px;margin-top:4px}
+#builder{position:fixed;inset:0;z-index:15;display:none;flex-direction:column;background:radial-gradient(130% 90% at 50% 0%,#3a2670 0%,#1d1546 45%,#0c0a22 100%)}
+#builder.on{display:flex}
+html.building,html.building body{overflow:hidden;height:100%}
+.bbar{display:flex;align-items:center;gap:8px;padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 8px max(10px,env(safe-area-inset-left))}
+.bbar .name{flex:1;min-width:0;background:none;border:none;color:var(--ink);font:600 19px "Chakra Petch",sans-serif;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px 4px}
+#bView{flex:1;position:relative;min-height:0;touch-action:none}
+#bView canvas{position:absolute;inset:0}
+.bstars{position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(1px 1px at 12% 18%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 33% 9%,#9ff3ff 50%,transparent 51%),radial-gradient(1px 1px at 58% 22%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 81% 12%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 91% 31%,#9ff3ff 50%,transparent 51%),radial-gradient(1px 1px at 22% 35%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 70% 40%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 46% 30%,#fff 50%,transparent 51%)}
+.bhelp{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:rgba(12,10,34,.85);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:14px;text-align:center;width:max-content;max-width:92%;pointer-events:none;transition:opacity .6s}
+.btoast{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:rgba(12,10,34,.92);border:2px solid var(--pink);border-radius:10px;padding:8px 14px;font-weight:600;font-size:15px;text-align:center;max-width:92%;opacity:0;pointer-events:none;transition:opacity .25s}
+.btoast.on{opacity:1}
+.bfoot{padding:8px max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));background:rgba(12,10,34,.88);border-top:2px solid var(--line);display:grid;gap:8px}
+.btools{display:grid;grid-template-columns:1fr 1fr auto auto;gap:8px}
+.btools .btn{min-height:46px;padding:6px 10px;font-size:16px}
+.btools .btn.sel{border-color:var(--cyan);background:linear-gradient(135deg,#1fb8e0,#3d5bff);color:#fff}
+.btools .btn.sel.rm{border-color:#ff8aa0;background:linear-gradient(135deg,#ff4d6d,#b0244a)}
+.hotbar{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.hotbar::-webkit-scrollbar{display:none}
+.hslot{flex:none;width:52px;height:52px;border-radius:8px;border:2px solid var(--line);background:#14102e;padding:4px;display:grid;place-items:center;position:relative}
+.hslot img{width:100%;height:100%;image-rendering:pixelated;border-radius:3px}
+.hslot.sel{border-color:var(--gold);box-shadow:0 0 0 2px rgba(255,210,63,.35)}
+.hslot.more{font-size:12px;line-height:1.1;color:var(--muted);font-weight:600;text-align:center;width:64px}
+.hname{font-size:13px;color:var(--muted);text-align:center;min-height:18px}
 </style>
 </head>
 <body>
@@ -277,7 +319,7 @@ input,textarea{-webkit-user-select:text;user-select:text}
       </div>
       <div class="row" style="justify-content:center">
         <button class="btn" id="denBtn">Companions</button>
-        <button class="btn" id="islBtn">Build your base</button>
+        <button class="btn" id="islBtn">Build worlds</button>
         <button class="btn" id="parBtn">Grown-ups</button>
       </div>
     </div>
@@ -343,12 +385,16 @@ input,textarea{-webkit-user-select:text;user-select:text}
     <div class="grid-cards" id="kGrid"></div>
   </section>
 
-  <!-- ISLAND -->
+  <!-- ISLAND: block worlds -->
   <section class="screen" id="island">
-    <div class="row" style="justify-content:space-between;margin-bottom:12px"><h2>Build your base</h2><button class="btn" data-home>Home</button></div>
-    <div class="scene"><canvas id="islCv" width="192" height="108"></canvas></div>
-    <p class="panel" style="margin:12px 0 0">Every right answer earns blocks, and fast answers earn extra. Each build unlocks a new companion.</p>
-    <div class="places" id="places"></div>
+    <div class="row" style="justify-content:space-between;margin-bottom:12px"><h2>Build worlds</h2><button class="btn" data-home>Home</button></div>
+    <p class="panel" style="margin:0" id="wLine"></p>
+    <div class="wgrid" id="worlds"></div>
+    <div class="panel sec">
+      <h3 style="font-size:18px" id="bColHead">Block collection</h3>
+      <p class="small muted" style="margin:2px 0 0">Every block costs 1 from your blocks. Play to unlock new kinds.</p>
+      <div class="bgrid" id="bCol"></div>
+    </div>
   </section>
 
   <!-- PARENTS -->
@@ -393,13 +439,32 @@ input,textarea{-webkit-user-select:text;user-select:text}
         <div class="field"><label for="loadIn">Paste a save code from another device</label><textarea id="loadIn"></textarea></div>
         <button class="btn" id="loadBtn">Load save code</button>
         <h3 class="sec">Start over</h3>
-        <p class="small muted" style="margin:6px 0">Clears all facts, companions, ranks and buildings on this device.</p>
+        <p class="small muted" style="margin:6px 0">Clears all facts, companions, ranks, blocks and worlds on this device.</p>
         <button class="btn" id="resetBtn" style="border-color:var(--tricky)">Reset progress</button>
       </div>
     </div>
   </section>
 </main>
 
+
+<section id="builder" aria-label="Block world">
+  <div class="bbar">
+    <button class="btn small" id="bDone">Done</button>
+    <button class="name" id="bName" aria-label="Rename world">World</button>
+    <span class="pill" title="Blocks left"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" fill="#4a3326" stroke="#2fe6ff" stroke-width="1.5"/><rect x="1" y="1" width="14" height="5" fill="#2fae6a"/></svg><span id="bBank">0</span></span>
+  </div>
+  <div id="bView"><div class="bstars"></div><div class="bhelp" id="bHelp">Drag to turn. Pinch to zoom. Two fingers to slide.<br>Tap to place a block.</div><div class="btoast" id="bToast"></div></div>
+  <div class="bfoot">
+    <div class="btools">
+      <button class="btn sel" id="bPlace" aria-pressed="true">Build</button>
+      <button class="btn rm" id="bRemove" aria-pressed="false">Remove</button>
+      <button class="btn" id="bUndo" aria-label="Undo">Undo</button>
+      <button class="btn" id="bHome" aria-label="Center the view">Center</button>
+    </div>
+    <div class="hname" id="bTypeName"></div>
+    <div class="hotbar" id="bHot"></div>
+  </div>
+</section>
 <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle"><div class="panel"><h2 id="mTitle"></h2><div id="mBody"></div><div class="row" id="mBtns" style="justify-content:center;margin-top:14px"></div></div></div>
 
 <script type="module">
@@ -434,6 +499,14 @@ const PLACES=[
  {id:'fountain',name:'Crystal Spire',cost:150,about:'A tower of glowing crystal.'},
  {id:'castle',name:'Sky Fortress',cost:210,about:'Twin towers with banners.'},
  {id:'rainbow',name:'Aurora',cost:280,about:'Waves of light across the night sky.'}];
+const BTYPES=[ // ids are saved in worlds: only ever add to the end
+ {name:'Grass'},{name:'Dirt'},{name:'Stone'},{name:'Planks'},
+ {name:'Brick',need:['earned',60]},{name:'Sand',need:['earned',120]},{name:'Leaves',need:['earned',200]},{name:'Glass',need:['earned',300]},{name:'Log',need:['earned',400]},
+ {name:'Snow',need:['mastered',10]},{name:'Ice',need:['mastered',25]},
+ {name:'Pink Neon',need:['earned',500]},{name:'Cyan Neon',need:['earned',650]},
+ {name:'Gold',need:['trophies',2]},{name:'Crystal',need:['rank',6]},{name:'Ember',need:['streak',5]},{name:'Shadow',need:['blitz',20]},
+ {name:'Star Block',need:['earned',1000]},{name:'Aurora',need:['mastered',91]}];
+const START_TYPES=[0,1,2,3],MAX_WORLDS=3;
 const MONS=['Void Shade','Static Phantom','Hollow Echo','Night Howler','Glitch Wraith','Murk Stalker','Dread Fog'];
 const MONCOL=['#3b2366','#1f3d52','#5a1f3d','#2e2a5a','#25402c','#4a2a22'];
 const RANKS=['Bronze','Silver','Gold','Platinum','Diamond','Master','Legend'];
@@ -442,8 +515,14 @@ const tierPts=t=>600*t*(t+1);
 function rankOf(p){let t=0;while(t<18&&p>=tierPts(t+1))t++;const r=Math.min(6,Math.floor(t/3)),sub=t>=18?'':['I','II','III'][t%3];return{t,name:RANKS[r]+(sub?' '+sub:''),col:RCOL[r],lo:tierPts(t),hi:t>=18?null:tierPts(t+1)}}
 function rankSvg(c){return`<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2l12 5v9c0 7-5 12-12 14C9 28 4 23 4 16V7z" fill="${c}" stroke="#fff" stroke-width="1.5"/><path d="M10 13l6 4 6-4M10 18l6 4 6-4" stroke="#14102e" stroke-width="2.4" fill="none" stroke-linejoin="round"/></svg>`}
 
-function fresh(){return{v:2,name:'',facts:{},blocks:0,earned:0,rounds:0,kittens:{mochi:{xp:0}},active:'mochi',eggs:0,built:[],unlocked:4,pts:0,bestQuest:0,bestBlitz:0,streak:{days:0,last:''},settings:{sound:true,music:true,read:false,fast:3,focus:[]},history:[],updatedAt:0}}
-function migrate(o){const f=fresh();if(!o||typeof o!=='object'||!o.facts)return f;return{...f,...o,streak:{...f.streak,...(o.streak||{})},settings:{...f.settings,...(o.settings||{})}}}
+function fresh(){return{v:3,name:'',facts:{},blocks:0,earned:0,worlds:[],types:[...START_TYPES],rounds:0,kittens:{mochi:{xp:0}},active:'mochi',eggs:0,built:[],unlocked:4,pts:0,bestQuest:0,bestBlitz:0,streak:{days:0,last:''},settings:{sound:true,music:true,read:false,fast:3,focus:[]},history:[],updatedAt:0}}
+function migrate(o){const f=fresh();if(!o||typeof o!=='object'||!o.facts)return f;const s={...f,...o,streak:{...f.streak,...(o.streak||{})},settings:{...f.settings,...(o.settings||{})}};
+  // v3: blocks now build 3D worlds. Unspent blocks carry over as-is; island buildings stay on the island.
+  s.blocks=Math.max(0,Math.floor(+s.blocks||0));
+  s.worlds=Array.isArray(s.worlds)?s.worlds.filter(w=>w&&typeof w.d==='string'&&w.d.length%4===0).slice(0,MAX_WORLDS).map(w=>({id:String(w.id||Math.random().toString(36).slice(2,9)),name:String(w.name||'World').slice(0,24),c:+w.c||0,u:+w.u||0,d:w.d})):[];
+  s.types=[...new Set([...START_TYPES,...(Array.isArray(s.types)?s.types.filter(t=>Number.isInteger(t)&&t>=0&&t<BTYPES.length):[])])].sort((a,b)=>a-b);
+  if(!o.v||o.v<3){const spent=(s.built||[]).reduce((n,id)=>n+(PLACES.find(p=>p.id===id)?.cost||0),0);s.earned=Math.max(+s.earned||0,s.blocks+spent);s.v=3}
+  return s}
 let S=fresh();
 try{const t=localStorage.getItem(KEY);if(t)S=migrate(JSON.parse(t))}catch(e){}
 function save(){S.updatedAt=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}pushRemote();refreshTop()}
@@ -454,7 +533,7 @@ function bumpStreak(){const t=dayStr(new Date()),y=dayStr(new Date(Date.now()-86
 /* ---------- account sync (optional) ---------- */
 let db=null,uid=null,dbReady=false,writing=false,dirty=false,pendingRemote=null;
 async function pushRemote(){if(!dbReady)return;if(writing){dirty=true;return}writing=true;try{await db.doc('data/users/'+uid+'/main').set({save:JSON.stringify(S),updatedAt:S.updatedAt})}catch(e){}writing=false;if(dirty){dirty=false;pushRemote()}}
-function adopt(rs){S=migrate(rs);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}refreshTop();if(cur==='home')showHome();if(cur==='parents')showParents()}
+function adopt(rs){S=migrate(rs);checkTypes();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}refreshTop();if(cur==='home')showHome();if(cur==='parents')showParents()}
 (async()=>{try{const c=window.claude;if(!c||!c.use)return;const [d,u]=await Promise.all([c.use('db'),c.use('user')]);if(!d||!u)return;const id=await u.id();if(!id)return;uid=id;db=d;const snap=await db.doc('data/users/'+uid+'/main').get();if(snap.metadata&&snap.metadata.fromCache&&!snap.exists)return;dbReady=true;$('#syncLine').textContent='Progress saves on this device and to your Claude account after every round, so it follows you to other devices where you are signed in.';if(snap.exists){const r=snap.data();let rs=null;try{rs=JSON.parse(r.save)}catch(e){}if(rs&&(rs.updatedAt||0)>(S.updatedAt||0)){if(cur==='battle')pendingRemote=rs;else adopt(rs)}else if(S.updatedAt>(rs?.updatedAt||0))pushRemote()}else if(S.rounds>0)pushRemote()}catch(e){}})();
 
 /* ---------- pixel sprites ---------- */
@@ -583,6 +662,9 @@ function sfx(kind,n=0){if(!S.settings.sound||!ac())return;
   if(kind==='fast'){tone(100,.06,'square',.04,.12);tone(105,.08,'square',.035,.18)}
   if(kind==='wrong'){tone(45,.22,'sawtooth',.06);tone(44,.25,'triangle',.07,.1)}
   if(kind==='win'){[69,72,76,81,79,84,88].forEach((m,i)=>tone(m,.15,'sawtooth',.05,i*.1));noise(.3,.05,.6)}
+  if(kind==='place'){tone(76,.05,'square',.04);noise(.05,.05)}
+  if(kind==='remove'){tone(60,.06,'square',.04);noise(.07,.04)}
+  if(kind==='unlock'){[72,76,79,84].forEach((m,i)=>tone(m,.1,'square',.05,i*.07))}
   if(kind==='hatch'){[57,64,69,72,76,81].forEach((m,i)=>tone(m,.12,'square',.06,i*.07))}
 }
 let musT=null,musStep=0,musGain=null;
@@ -774,7 +856,7 @@ function finish(){
   const newDay=bumpStreak();
   S.history=[...S.history,{t:Date.now(),mode:r.mode,n:r.first,ok:r.firstOk,fast:r.fast,score:r.score,avg:r.ms.length?Math.round(r.ms.reduce((s,x)=>s+x,0)/r.ms.length):0,dur:Math.round((Date.now()-r.start)/1000)}].slice(-60);
   let hatched=null;if(S.eggs>=3){S.eggs=0;hatched=hatch()}
-  const unl=checkUnlock();save();
+  const unl=checkUnlock();const newTypes=checkTypes();save();
   show('results');$('#rTitle').textContent=blitz?'Blitz complete':`${r.name} defeated`;
   $('#rStars').innerHTML=[1,2,3].map(i=>starSvg(i<=stars)).join('');
   $('#rScore').textContent=blitz?`${r.firstOk} right in 60s`:`${fmt(r.score)} pts`;
@@ -792,6 +874,7 @@ function finish(){
   if(lvAfter>lvBefore&&stage(lvAfter)>stage(lvBefore))queue.push(()=>modal(`${kk.name} is now ${STAGE[stage(lvAfter)]}`,`<img src="${kittenImg(kk,lvAfter)}" alt="" class="glow2"><p>${esc(kk.name)} leveled up to ${lvAfter} and got a new look.</p>`,[{t:'Nice',c:'pink'}]));
   if(hatched)queue.push(()=>hatchModal(hatched));
   if(unl!==null)queue.push(()=>modal(`×${unl} unlocked`,`<p>A new zone of Star Island just opened. Facts with ${unl} will start dropping into your quests.</p>`,[{t:'Let\'s go',c:'pink'}]));
+  newTypes.forEach(t=>queue.push(()=>{sfx('unlock');modal(`New block: ${BTYPES[t].name}`,`<img src="${swatchOf(t)}" alt=""><p>${esc(BTYPES[t].name)} is ready to build with in your worlds.</p>`,[{t:'Build',c:'pink',f:()=>{mq=[];showIsland()}},{t:'Later'}])}));
   runQueue(queue);
 }
 function hatch(){const free=KITTENS.filter(k=>!S.kittens[k.id]);if(!free.length){S.kittens[S.active].xp+=20;return{bonus:true}}const k=free[Math.floor(Math.random()*free.length)];S.kittens[k.id]={xp:0};return k}
@@ -813,12 +896,84 @@ function showDen(){
     const lv=level(o.xp),st=stage(lv),nx=xpFor(lv+1),pc=lv>=10?100:Math.round((o.xp-xpFor(lv))/(nx-xpFor(lv))*100),isB=k.id===S.active;
     return`<button class="kcard ${isB?'buddy':''}" data-kit="${k.id}"><img src="${kittenImg(k,lv)}" alt="" class="${st===3?'glow3':st===2?'glow2':''}"><h3>${esc(k.name)}</h3><div class="small">Level ${lv} · ${STAGE[st]}</div><div class="xp"><i style="width:${pc}%"></i></div><div class="small muted">${isB?'Equipped':'Tap to equip'}</div></button>`}).join('');
 }
+/* ---------- block worlds ---------- */
+let BL=null,BLP=null;
+function loadBlocks(){return BLP=BLP||import('./blocks.js').then(m=>BL=m).catch(e=>{BLP=null;throw e})}
+loadBlocks().catch(()=>{});
+const BLOCK_ICON='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="1" y="1" width="14" height="14" fill="#4a3326" stroke="#2fe6ff" stroke-width="1.5"/><rect x="1" y="1" width="14" height="5" fill="#2fae6a"/></svg>');
+const swCache={};function swatchOf(t){if(swCache[t])return swCache[t];if(!BL)return BLOCK_ICON;return swCache[t]=BL.swatch(t)}
+function needInfo(n){const[kind,v]=n;
+  if(kind==='earned')return{have:S.earned,v,txt:`Earn ${fmt(v)} blocks in total`};
+  if(kind==='mastered')return{have:mastered(),v,txt:v>=91?'Master all 91 facts':`Master ${v} facts`};
+  if(kind==='trophies')return{have:trophies().filter(Boolean).length,v,txt:`Light up ${v} table trophies`};
+  if(kind==='rank')return{have:rankOf(S.pts).t,v,txt:`Reach ${RANKS[Math.floor(v/3)]} rank`,bar:Math.min(1,S.pts/tierPts(v))};
+  if(kind==='streak')return{have:liveStreak(),v,txt:`Play ${v} days in a row`};
+  if(kind==='blitz')return{have:S.bestBlitz,v,txt:`Get ${v} right in one Blitz`};
+  return{have:0,v:1,txt:''}}
+function checkTypes(){const out=[];BTYPES.forEach((b,i)=>{if(!b.need||S.types.includes(i))return;const n=needInfo(b.need);if(n.have>=n.v){S.types.push(i);out.push(i)}});S.types.sort((a,b)=>a-b);return out}
+const THUMBS='starbeat.thumbs';
+function thumbs(){try{return JSON.parse(localStorage.getItem(THUMBS)||'{}')}catch(e){return{}}}
+function setThumb(id,url){const t=thumbs();if(url)t[id]=url;else delete t[id];try{localStorage.setItem(THUMBS,JSON.stringify(t))}catch(e){}}
+const wCount=w=>w.d.length/4;
+function fmtWhen(t){if(!t)return'';const d=new Date(t);return d.toLocaleDateString(undefined,{month:'short',day:'numeric'})}
 function showIsland(){
-  show('island');drawScene($('#islCv'),0);
-  $('#places').innerHTML=PLACES.map(p=>{const done=S.built.includes(p.id);return`<div class="place ${done?'done':''}"><h3 style="font-size:20px">${p.name}</h3><div class="small muted">${p.about}</div>${done?'<div style="font-weight:600;color:var(--good)">Built</div>':`<button class="btn cyan" data-build="${p.id}" ${S.blocks<p.cost?'disabled':''}>Build for ${p.cost} blocks</button>${S.blocks<p.cost?`<div class="small muted">${p.cost-S.blocks} more blocks needed</div>`:''}`}</div>`}).join('');
+  show('island');checkTypes();
+  const placed=S.worlds.reduce((n,w)=>n+wCount(w),0);
+  $('#wLine').textContent=`You have ${fmt(S.blocks)} block${S.blocks===1?'':'s'} to build with${placed?`, and ${fmt(placed)} placed in your worlds`:''}. Every right answer earns blocks, and fast answers earn extra. Take a block out of a world, or delete a world, and those blocks come back to you.`;
+  const th=thumbs();let cards='';
+  for(let i=0;i<MAX_WORLDS;i++){const w=S.worlds[i];
+    cards+=w?`<div class="wcard"><div class="thumb">${th[w.id]?`<img src="${th[w.id]}" alt="">`:`<img src="${BLOCK_ICON}" alt="" style="width:48px;height:48px;image-rendering:pixelated">`}</div><h3>${esc(w.name)}</h3><div class="small muted">${fmt(wCount(w))} block${wCount(w)===1?'':'s'}${w.u?` · last built ${fmtWhen(w.u)}`:''}</div><div class="row"><button class="btn cyan" data-wopen="${w.id}">Continue</button><button class="btn small danger" data-wdel="${w.id}">Delete</button></div></div>`
+      :`<div class="wcard"><div class="thumb empty">Empty slot</div><h3>World ${i+1}</h3><div class="small muted">Start fresh on a new island.</div><div class="row"><button class="btn pink" data-wnew="1">New world</button></div></div>`}
+  $('#worlds').innerHTML=cards;
+  $('#bColHead').textContent=`Block collection: ${S.types.length} of ${BTYPES.length}`;
+  const tiles=()=>{$('#bCol').innerHTML=BTYPES.map((b,i)=>{const on=S.types.includes(i);if(on)return`<div class="btile"><img src="${swatchOf(i)}" alt=""><div><b>${esc(b.name)}</b><span class="muted">Unlocked</span></div></div>`;
+    const n=needInfo(b.need),pc=Math.round(100*(n.bar??Math.min(1,n.have/n.v)));return`<div class="btile locked"><span class="lock"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><rect x="3" y="7" width="10" height="8" rx="1" fill="#b9b2de"/><path d="M5 7V5a3 3 0 0 1 6 0v2" stroke="#b9b2de" stroke-width="2" fill="none"/></svg></span><div><b>${esc(b.name)}</b><span class="muted">${esc(n.txt)}</span><div class="bar"><i style="width:${pc}%"></i></div></div></div>`}).join('')};
+  tiles();if(!BL)loadBlocks().then(()=>{if(cur==='island')tiles()}).catch(()=>{});
 }
-function build(id){const p=PLACES.find(x=>x.id===id);if(!p||S.built.includes(id)||S.blocks<p.cost)return;S.blocks-=p.cost;S.built.push(id);const k=hatch();save();sfx('win');showIsland();
-  modal(`${p.name} built`,`<p>Your base just leveled up.</p>`,[{t:'Nice',c:'pink',f:()=>hatchModal(k,showIsland)}])}
+function newWorld(){if(S.worlds.length>=MAX_WORLDS)return;const used=new Set(S.worlds.map(w=>w.name));let n=1;while(used.has('World '+n))n++;
+  const w={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:'World '+n,c:Date.now(),u:0,d:''};S.worlds.push(w);save();openWorld(w.id)}
+function delWorld(id){const w=S.worlds.find(x=>x.id===id);if(!w)return;const n=wCount(w);
+  modal(`Delete ${w.name}?`,`<p>${n?`Its ${fmt(n)} block${n===1?'':'s'} come back to you to use again.`:'It has no blocks in it yet.'} The world itself cannot be brought back.</p>`,[{t:'Keep it',c:'pink'},{t:'Delete',f:()=>{S.blocks+=n;S.worlds=S.worlds.filter(x=>x.id!==id);setThumb(id,null);save();sfx('remove');showIsland()}}])}
+let B=null,BW=null,bSaveT=0,bType=0,bToastT=0,bHelpT=0;
+function bToast(t){const e=$('#bToast');e.textContent=t;e.classList.add('on');clearTimeout(bToastT);bToastT=setTimeout(()=>e.classList.remove('on'),2200)}
+function bBank(){$('#bBank').textContent=fmt(S.blocks);$('#bUndo').disabled=!B||!B.canUndo()}
+function bHot(){const ts=S.types.filter(t=>t<BTYPES.length);if(!ts.includes(bType))bType=ts[0]??0;const locked=BTYPES.length-ts.length;
+  $('#bHot').innerHTML=ts.map(t=>`<button class="hslot ${t===bType?'sel':''}" data-btype="${t}" aria-label="${esc(BTYPES[t].name)}"><img src="${swatchOf(t)}" alt=""></button>`).join('')+(locked?`<button class="hslot more" data-bmore="1">${locked} more to unlock</button>`:'');
+  $('#bTypeName').textContent=BTYPES[bType].name;B&&B.setType(bType)}
+function bTool(t){B&&B.setTool(t);$('#bPlace').classList.toggle('sel',t==='place');$('#bRemove').classList.toggle('sel',t==='remove');$('#bPlace').setAttribute('aria-pressed',t==='place');$('#bRemove').setAttribute('aria-pressed',t==='remove')}
+function bFlush(){clearTimeout(bSaveT);bSaveT=0;save()}
+async function openWorld(id){
+  const w=S.worlds.find(x=>x.id===id);if(!w)return;
+  let mod;try{await loadBlocks();mod=await import('./builder.js')}catch(e){modal('The builder did not load','<p>Connect to the internet once so the builder can download, then it works offline.</p>',[{t:'OK'}]);return}
+  BW=w;sfx('tap');musicOff();
+  $('#builder').classList.add('on');document.documentElement.classList.add('building');
+  $('#bName').textContent=w.name;const help=$('#bHelp');help.style.opacity=1;clearTimeout(bHelpT);bHelpT=setTimeout(()=>help.style.opacity=0,7000);
+  try{B=mod.createBuilder($('#bView'),{blocks:w.d,
+    onPlace:()=>{if(S.blocks<=0)return false;S.blocks--;bBank();refreshTop();help.style.opacity=0;return true},
+    onRemove:()=>{S.blocks++;bBank();refreshTop()},
+    onChange:d=>{if(!BW)return;BW.d=d;BW.u=Date.now();bBank();clearTimeout(bSaveT);bSaveT=setTimeout(bFlush,700)},
+    onNotice:bToast,sfx})}
+  catch(e){console.error('builder',e&&e.stack||e);$('#bView').querySelectorAll('canvas').forEach(c=>c.remove());closeWorld(true);modal('3D is not available here','<p>This device or browser could not start the 3D view.</p>',[{t:'OK'}]);return}
+  bTool('place');bHot();bBank();
+}
+function closeWorld(silent){
+  if(B){if(BW){const t=B.snapshot();if(t)setThumb(BW.id,t)}B.dispose();B=null}
+  if(bSaveT||BW)bFlush();BW=null;
+  $('#builder').classList.remove('on');document.documentElement.classList.remove('building');
+  if(!silent)showIsland();
+}
+$('#bDone').onclick=()=>closeWorld();
+$('#bPlace').onclick=()=>{bTool('place');sfx('tap')};
+$('#bRemove').onclick=()=>{bTool('remove');sfx('tap')};
+$('#bUndo').onclick=()=>{if(B&&!B.undo())bToast('Nothing to undo.');bBank()};
+$('#bHome').onclick=()=>{B&&B.recenter();sfx('tap')};
+$('#bName').onclick=()=>{if(!BW)return;const w=BW;modal('Name this world',`<div class="field"><input type="text" id="wNameIn" maxlength="24" autocomplete="off" value="${esc(w.name)}" aria-label="World name"></div>`,[{t:'Save',c:'pink',f:()=>{const v=($('#wNameIn')?.value||'').trim().slice(0,24);if(v){w.name=v;$('#bName').textContent=v;save()}}},{t:'Cancel'}]);setTimeout(()=>$('#wNameIn')?.select(),50)};
+$('#bHot').addEventListener('click',e=>{const t=e.target.closest('[data-btype],[data-bmore]');if(!t)return;
+  if(t.dataset.bmore){const nx=BTYPES.map((b,i)=>({b,i})).filter(x=>!S.types.includes(x.i)).map(x=>{const n=needInfo(x.b.need);return{name:x.b.name,txt:n.txt,pc:n.bar??Math.min(1,n.have/n.v)}}).sort((a,b)=>b.pc-a.pc).slice(0,3);
+    modal('Unlock more blocks',`<p style="text-align:left">${nx.map(x=>`<b>${esc(x.name)}:</b> ${esc(x.txt)}.`).join('<br>')}</p>`,[{t:'OK',c:'pink'}]);return}
+  bType=+t.dataset.btype;bHot();bTool('place');sfx('tap')});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&B)bFlush()});
+addEventListener('pagehide',()=>{if(B)bFlush()});
 
 /* ---------- parents ---------- */
 let selCell=null;
@@ -854,7 +1009,9 @@ document.addEventListener('click',e=>{
   if(t.dataset.k){press(t.dataset.k);return}
   if(t.hasAttribute('data-home')){sfx('tap');showHome();return}
   if(t.dataset.kit){S.active=t.dataset.kit;save();sfx('tap');showDen();return}
-  if(t.dataset.build){build(t.dataset.build);return}
+  if(t.dataset.wopen){openWorld(t.dataset.wopen);return}
+  if(t.dataset.wnew){newWorld();return}
+  if(t.dataset.wdel){delWorld(t.dataset.wdel);return}
   if(t.classList.contains('cell')){cellInfo(+t.dataset.a,+t.dataset.b);return}
 });
 let lastMode='quest';
@@ -876,14 +1033,14 @@ $('#sndTog').onchange=e=>{S.settings.sound=e.target.checked;save()};
 $('#musTog').onchange=e=>{S.settings.music=e.target.checked;save()};
 $('#copyBtn').onclick=async()=>{const code=enc(S);$('#loadIn').value=code;try{await navigator.clipboard.writeText(code);$('#copyMsg').textContent='Copied. Paste it on the other device.'}catch(e){$('#copyMsg').textContent='The code is in the box below. Select it and copy.'}};
 $('#loadBtn').onclick=()=>{let o;try{o=dec($('#loadIn').value)}catch(e){o=null}if(!o||!o.facts){modal('That code did not work','<p>Check that the whole code was pasted.</p>',[{t:'OK'}]);return}
-  modal('Load this save?','<p>This replaces the progress on this device.</p>',[{t:'Load it',c:'pink',f:()=>{S=migrate(o);save();$('#loadIn').value='';showParents()}},{t:'Cancel'}])};
-$('#resetBtn').onclick=()=>modal('Reset all progress?','<p>All facts, companions, ranks and buildings on this device will be cleared. This cannot be undone.</p>',[{t:'Keep progress',c:'pink'},{t:'Reset',f:()=>{const n=S.name;S=fresh();S.name=n;save();showParents()}}]);
+  modal('Load this save?','<p>This replaces the progress on this device.</p>',[{t:'Load it',c:'pink',f:()=>{S=migrate(o);checkTypes();save();$('#loadIn').value='';showParents()}},{t:'Cancel'}])};
+$('#resetBtn').onclick=()=>modal('Reset all progress?','<p>All facts, companions, ranks, blocks and worlds on this device will be cleared. This cannot be undone.</p>',[{t:'Keep progress',c:'pink'},{t:'Reset',f:()=>{const n=S.name;S=fresh();S.name=n;try{localStorage.removeItem(THUMBS)}catch(e){}save();showParents()}}]);
 document.addEventListener('keydown',e=>{if(cur!=='battle'||$('#modal').classList.contains('on'))return;if(/^[0-9]$/.test(e.key)){press(e.key);e.preventDefault()}else if(e.key==='Backspace'){press('del');e.preventDefault()}else if(e.key==='Enter'){press('go');e.preventDefault()}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)musicOff();else if(cur==='battle'&&S.settings.music)musicOn()});
 
 /* ---------- boot ---------- */
 const hot=window.claude?.hot;
-function start(d){if(d&&d.save&&(d.save.updatedAt||0)>(S.updatedAt||0))S=migrate(d.save);refreshTop();showHome();if(pendingRemote){adopt(pendingRemote);pendingRemote=null}}
+function start(d){if(d&&d.save&&(d.save.updatedAt||0)>(S.updatedAt||0))S=migrate(d.save);if(checkTypes().length)save();refreshTop();showHome();if(pendingRemote){adopt(pendingRemote);pendingRemote=null}}
 hot?.snapshot?.(()=>({save:S}));
 hot?.ready?hot.ready(start):start(hot?.data??{});
 </script>
