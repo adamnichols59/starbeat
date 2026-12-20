@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0c0a22">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -234,6 +234,9 @@ html,body{overscroll-behavior:none}
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea{-webkit-user-select:text;user-select:text}
 
+/* fast taps must never zoom */
+html,body,button,.key,.btn{touch-action:manipulation}
+.pad{touch-action:none}
 /* ---------- block builder ---------- */
 .wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:12px}
 .wcard{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:8px;align-content:start}
@@ -1006,7 +1009,7 @@ function dec(s){return JSON.parse(decodeURIComponent(escape(atob(s.trim()))))}
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
   const t=e.target.closest('button,[data-kit]');if(!t)return;
-  if(t.dataset.k){press(t.dataset.k);return}
+  if(t.dataset.k){if(performance.now()-padTouch<800)return;press(t.dataset.k);return}
   if(t.hasAttribute('data-home')){sfx('tap');showHome();return}
   if(t.dataset.kit){S.active=t.dataset.kit;save();sfx('tap');showDen();return}
   if(t.dataset.wopen){openWorld(t.dataset.wopen);return}
@@ -1014,7 +1017,12 @@ document.addEventListener('click',e=>{
   if(t.dataset.wdel){delWorld(t.dataset.wdel);return}
   if(t.classList.contains('cell')){cellInfo(+t.dataset.a,+t.dataset.b);return}
 });
-let lastMode='quest';
+let lastMode='quest',padTouch=-1e9;
+// The number pad answers the moment a finger lands, so quick taps like 1-1-0 all count and nothing zooms.
+$('#pad').addEventListener('pointerdown',e=>{const k=e.target.closest('.key');if(!k||e.button>0)return;if(e.pointerType!=='mouse'){e.preventDefault();padTouch=performance.now();press(k.dataset.k)}});
+$('#pad').addEventListener('touchend',e=>{if(e.target.closest('.key'))e.preventDefault()},{passive:false});
+document.addEventListener('dblclick',e=>e.preventDefault(),{passive:false});
+document.addEventListener('gesturestart',e=>{if(!document.documentElement.classList.contains('building'))e.preventDefault()},{passive:false});
 $('#logo').onclick=()=>{if(cur==='battle')return quit();showHome()};
 $('#playBtn').onclick=()=>{lastMode='quest';startRound('quest')};$('#blitzBtn').onclick=()=>{lastMode='blitz';startRound('blitz')};
 $('#againBtn').onclick=()=>startRound(lastMode);$('#rHome').onclick=showHome;
