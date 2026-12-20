@@ -11,6 +11,16 @@ function rnd(seed){return()=>{seed=(seed*16807)%2147483647;return seed/214748364
 const P={
  noise(c,base,spots,n,seed){const R=rnd(seed);c.fillStyle=base;c.fillRect(0,0,16,16);for(let i=0;i<n;i++){c.fillStyle=spots[Math.floor(R()*spots.length)];c.fillRect(Math.floor(R()*16),Math.floor(R()*16),1,1)}},
 };
+// Animated looks: painted again every few frames while a world is open (t in seconds).
+export const ANIM={
+ supernova:(c,t)=>{c.fillStyle='#0b0620';c.fillRect(0,0,16,16);
+  const cols=['#ff3d9a','#ffd23f','#2fe6ff','#6dff9e','#c77dff','#ff7a3d'],spin=t*1.6,beat=.5+.5*Math.sin(t*4);
+  for(let y=0;y<16;y++)for(let x=0;x<16;x++){const dx=x-7.5,dy=y-7.5,r=Math.hypot(dx,dy),a=Math.atan2(dy,dx);
+   const ray=Math.cos(a*8-spin)*.5+.5,ring=Math.cos(r*1.3-t*5)*.5+.5;
+   if(r<2.2+beat*.8){c.fillStyle=r<1.3?'#ffffff':'#fff6c2';c.fillRect(x,y,1,1);continue}
+   if(ray>.8||ring>.92&&r<7.2){c.fillStyle=cols[Math.floor(a/(Math.PI*2)*6+t*1.2+r*.25+12)%6];c.fillRect(x,y,1,1)}}
+  c.fillStyle='rgba(255,255,255,'+(.35+.4*beat)+')';c.fillRect(0,0,16,1);c.fillRect(0,15,16,1);c.fillRect(0,0,1,16);c.fillRect(15,0,1,16)},
+};
 const TILES={
  grassTop:c=>P.noise(c,'#2f9e57',['#3cc46c','#25804a','#46d97b','#1f6e3f'],110,3),
  meadow:c=>{P.noise(c,'#25864a',['#2e9a56','#1d6e3c','#33a85e'],90,61);c.fillStyle='rgba(10,40,24,.45)';c.fillRect(0,0,16,1);c.fillRect(0,0,1,16)},
@@ -33,13 +43,21 @@ const TILES={
  ember:c=>{c.fillStyle='#2a0d10';c.fillRect(0,0,16,16);const R=rnd(47);c.fillStyle='#ff6a1f';let x=1,y=2;for(let i=0;i<40;i++){c.fillRect(x,y,1,1);x=(x+(R()<.5?1:15))%16;y=(y+(R()<.6?1:0))%16}c.fillStyle='#ffd23f';for(let i=0;i<10;i++)c.fillRect(Math.floor(R()*16),Math.floor(R()*16),1,1)},
  shadow:c=>{P.noise(c,'#1b1430',['#2a1f4a','#120d22','#3a2766'],70,53);c.fillStyle='#9b3dff';[[3,3],[12,6],[6,12],[13,13]].forEach(([x,y])=>c.fillRect(x,y,1,1))},
  star:c=>{c.fillStyle='#1d1650';c.fillRect(0,0,16,16);c.fillStyle='#ffd23f';[[7,2],[8,2],[7,3],[8,3],[3,7],[4,7],[11,7],[12,7],[5,6],[10,6],[6,5],[9,5],[6,9],[9,9],[5,11],[10,11],[4,12],[11,12],[7,4],[8,4],[5,7],[6,7],[7,7],[8,7],[9,7],[10,7],[6,8],[7,8],[8,8],[9,8],[7,5],[8,5],[7,6],[8,6],[6,6],[9,6],[5,10],[10,10],[6,10],[9,10]].forEach(([x,y])=>c.fillRect(x,y,1,1));c.fillStyle='#ffffff';c.fillRect(1,1,1,1);c.fillRect(14,3,1,1);c.fillRect(2,14,1,1)},
+ moonstone:c=>{P.noise(c,'#cfd8f2',['#e6ecff','#b7c2e6','#f4f6ff','#aab6de'],90,67);c.fillStyle='rgba(180,150,255,.55)';[[3,3],[4,3],[3,4],[10,6],[11,6],[11,7],[6,11],[7,11],[12,12]].forEach(([x,y])=>c.fillRect(x,y,1,1));c.fillStyle='#ffffff';c.fillRect(4,4,1,1);c.fillRect(12,7,1,1)},
+ coral:c=>{P.noise(c,'#ff7a6b',['#ff9b85','#e85a52','#ffb199'],70,71);c.fillStyle='#b8323f';[[2,2],[6,3],[11,2],[14,5],[3,7],[8,7],[12,9],[2,12],[6,13],[10,12],[14,14]].forEach(([x,y])=>{c.fillRect(x,y,2,1);c.fillRect(x,y+1,1,1)});c.fillStyle='#ffd6c4';[[7,3],[12,10],[3,13]].forEach(([x,y])=>c.fillRect(x,y,1,1))},
+ thunder:c=>{P.noise(c,'#2a3150',['#343c62','#20263f','#3d4672'],80,73);c.fillStyle='#ffe14a';[[9,1],[8,2],[8,3],[7,4],[7,5],[6,6],[7,6],[8,6],[9,6],[8,7],[8,8],[7,9],[7,10],[6,11],[6,12],[5,13],[5,14]].forEach(([x,y])=>c.fillRect(x,y,2,1));c.fillStyle='#ffffff';[[9,2],[8,7],[6,12]].forEach(([x,y])=>c.fillRect(x,y,1,1))},
+ roseQuartz:c=>{c.fillStyle='#e07aa6';c.fillRect(0,0,16,16);const g=[['#f7b3d0',[[0,0],[10,0],[0,9]]],['#ffd1e5',[[10,0],[16,0],[16,6]]],['#c95c8e',[[0,9],[7,16],[0,16]]],['#f29bc2',[[7,16],[16,6],[16,16]]]];g.forEach(([col,pts])=>{c.fillStyle=col;c.beginPath();c.moveTo(...pts[0]);pts.slice(1).forEach(p=>c.lineTo(...p));c.fill()});c.fillStyle='#ffffff';c.fillRect(3,2,2,1);c.fillRect(3,3,1,1);c.fillRect(12,11,1,1)},
+ galaxy:c=>{P.noise(c,'#140f3a',['#21185a','#0c0826','#2c1f72'],90,79);const cx=8,cy=8;for(let i=0;i<46;i++){const a=i*.42,r=i*.15;const x=Math.round(cx+Math.cos(a)*r),y=Math.round(cy+Math.sin(a)*r*.8);if(x<0||x>15||y<0||y>15)continue;c.fillStyle=i<8?'#ffffff':i%3?'#c77dff':'#ff7ab8';c.fillRect(x,y,1,1)}c.fillStyle='#ffffff';[[1,2],[14,1],[13,13],[2,14]].forEach(([x,y])=>c.fillRect(x,y,1,1))},
+ comet:c=>{c.fillStyle='#0e1430';c.fillRect(0,0,16,16);for(let i=0;i<11;i++){const x=3+i,y=12-i;c.fillStyle=i<4?'#2fe6ff':i<8?'#8ff3ff':'#e9fdff';c.fillRect(x-1,y,2,1);if(i>3){c.fillStyle='rgba(47,230,255,.45)';c.fillRect(x-2,y+1,1,1)}}c.fillStyle='#ffffff';c.fillRect(12,1,3,3);c.fillStyle='#ffe14a';c.fillRect(13,2,1,1);c.fillStyle='#ffffff';[[2,3],[6,14],[14,9]].forEach(([x,y])=>c.fillRect(x,y,1,1))},
+ supernova:c=>ANIM.supernova(c,0),
  aurora:c=>{const cols=['#2fe6ff','#6dff9e','#ffd23f','#ff3d9a','#9b3dff'];for(let y=0;y<16;y++)for(let x=0;x<16;x++){c.fillStyle=cols[Math.floor(((x+y)/32*5+ (x%4===0?.3:0)))%5];c.fillRect(x,y,1,1)}c.fillStyle='rgba(255,255,255,.6)';c.fillRect(0,0,16,1);c.fillRect(0,0,1,16)},
 };
-// id -> {t:[top,side,bottom], glow, see}. Order and ids must never change (they are saved).
+// id -> {t:[top,side,bottom], glow, see, anim}. anim = painted by ANIM[name] each frame in the builder. Order and ids must never change (they are saved).
 export const LOOKS=[
  {t:['grassTop','grassSide','dirt']},{t:['dirt']},{t:['stone']},{t:['planks']},{t:['brick']},{t:['sand']},{t:['leaves']},
  {t:['glass'],see:1},{t:['logTop','logSide','logTop']},{t:['snowTop','snowSide','dirt']},{t:['ice']},
- {t:['neonPink'],glow:1},{t:['neonCyan'],glow:1},{t:['gold']},{t:['crystal'],glow:1},{t:['ember'],glow:1},{t:['shadow']},{t:['star'],glow:1},{t:['aurora'],glow:1}];
+ {t:['neonPink'],glow:1},{t:['neonCyan'],glow:1},{t:['gold']},{t:['crystal'],glow:1},{t:['ember'],glow:1},{t:['shadow']},{t:['star'],glow:1},{t:['aurora'],glow:1},
+ {t:['moonstone']},{t:['coral']},{t:['thunder'],glow:1},{t:['roseQuartz']},{t:['galaxy'],glow:1},{t:['comet'],glow:1},{t:['supernova'],glow:1,anim:'supernova'}];
 export const GROUND_LOOK={t:['meadow','grassSide','dirt']};
 TILES.neonPink=TILES.neon('#ff3d9a');TILES.neonCyan=TILES.neon('#2fe6ff');
 const TN=Object.keys(TILES).filter(k=>k!=='neon'),COLS=8;

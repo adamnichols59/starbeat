@@ -302,6 +302,13 @@ body.playing .q{font-size:clamp(30px,9dvh,48px)}
 .btile img,.btile .lock{width:36px;height:36px;image-rendering:pixelated;border-radius:4px;flex:none}
 .btile .lock{background:#14102e;display:grid;place-items:center;border:1px solid var(--line)}
 .btile.locked{opacity:.75}
+.btile.spec{border-color:#6a58c9}
+.btile.nova{border-color:#ffd23f;background:linear-gradient(135deg,#2a1450,#14102e 60%,#3a1236)}
+.btile.nova b{color:#ffe58a}
+.btile.nova img,.hslot.nova img,#mBody img.nova{animation:nova 2.4s linear infinite}
+.hslot.nova{border-color:#ffd23f}
+@keyframes nova{0%{filter:hue-rotate(0deg) drop-shadow(0 0 3px #ffd23f)}50%{filter:hue-rotate(180deg) drop-shadow(0 0 8px #ff3d9a)}100%{filter:hue-rotate(360deg) drop-shadow(0 0 3px #ffd23f)}}
+@media (prefers-reduced-motion:reduce){.btile.nova img,.hslot.nova img,#mBody img.nova{animation:none;filter:drop-shadow(0 0 5px #ffd23f)}}
 .btile b{display:block;font-size:15px}
 .btile .bar{height:6px;margin-top:4px}
 #builder{position:fixed;inset:0;z-index:15;display:none;flex-direction:column;background:radial-gradient(130% 90% at 50% 0%,#3a2670 0%,#1d1546 45%,#0c0a22 100%)}
@@ -443,7 +450,7 @@ html.building,html.building body{overflow:hidden;height:100%}
     <div class="wgrid" id="worlds"></div>
     <div class="panel sec">
       <h3 style="font-size:18px" id="bColHead">Block collection</h3>
-      <p class="small muted" style="margin:2px 0 0">Every block costs 1 from your blocks. Play to unlock new kinds.</p>
+      <p class="small muted" style="margin:2px 0 0">Every block costs 1 from your blocks. Play to unlock new kinds. Special blocks take real skill. A fact is lightning fast when you got it right, with no hint, in 3 seconds or less the last 4 times.</p>
       <div class="bgrid" id="bCol"></div>
     </div>
   </section>
@@ -556,7 +563,12 @@ const BTYPES=[ // ids are saved in worlds: only ever add to the end
  {name:'Snow',need:['mastered',10]},{name:'Ice',need:['mastered',25]},
  {name:'Pink Neon',need:['earned',500]},{name:'Cyan Neon',need:['earned',650]},
  {name:'Gold',need:['trophies',2]},{name:'Crystal',need:['rank',6]},{name:'Ember',need:['streak',5]},{name:'Shadow',need:['blitz',20]},
- {name:'Star Block',need:['earned',1000]},{name:'Aurora',need:['mastered',91]}];
+ {name:'Star Block',need:['earned',1000]},{name:'Aurora',need:['mastered',91]},
+ // special blocks: harder to earn
+ {name:'Moonstone',need:['earned',2500],special:1},{name:'Coral',need:['trophies',7],special:1},{name:'Thunder',need:['streak',10],special:1},
+ {name:'Rose Quartz',need:['blitz',30],special:1},{name:'Galaxy',need:['rank',15],special:1},{name:'Comet',need:['fluent',45],special:1},
+ // the top block: every fact lightning fast, held on 3 different days
+ {name:'Supernova',need:['fluency',3],special:1,top:1}];
 const START_TYPES=[0,1,2,3],MAX_WORLDS=3;
 const MONS=['Void Shade','Static Phantom','Hollow Echo','Night Howler','Glitch Wraith','Murk Stalker','Dread Fog'];
 const MONCOL=['#3b2366','#1f3d52','#5a1f3d','#2e2a5a','#25402c','#4a2a22'];
@@ -566,11 +578,12 @@ const tierPts=t=>600*t*(t+1);
 function rankOf(p){let t=0;while(t<18&&p>=tierPts(t+1))t++;const r=Math.min(6,Math.floor(t/3)),sub=t>=18?'':['I','II','III'][t%3];return{t,name:RANKS[r]+(sub?' '+sub:''),col:RCOL[r],lo:tierPts(t),hi:t>=18?null:tierPts(t+1)}}
 function rankSvg(c){return`<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2l12 5v9c0 7-5 12-12 14C9 28 4 23 4 16V7z" fill="${c}" stroke="#fff" stroke-width="1.5"/><path d="M10 13l6 4 6-4M10 18l6 4 6-4" stroke="#14102e" stroke-width="2.4" fill="none" stroke-linejoin="round"/></svg>`}
 
-function fresh(){return{v:3,name:'',facts:{},blocks:0,earned:0,worlds:[],types:[...START_TYPES],rounds:0,kittens:{mochi:{xp:0}},active:'mochi',eggs:0,built:[],unlocked:4,pts:0,bestQuest:0,bestBlitz:0,streak:{days:0,last:''},settings:{sound:true,music:true,read:false,fast:3,focus:[]},history:[],updatedAt:0}}
+function fresh(){return{v:3,name:'',facts:{},blocks:0,earned:0,worlds:[],types:[...START_TYPES],rounds:0,kittens:{mochi:{xp:0}},active:'mochi',eggs:0,built:[],unlocked:4,pts:0,bestQuest:0,bestBlitz:0,streak:{days:0,last:''},flDays:[],settings:{sound:true,music:true,read:false,fast:3,focus:[]},history:[],updatedAt:0}}
 function migrate(o){const f=fresh();if(!o||typeof o!=='object'||!o.facts)return f;const s={...f,...o,streak:{...f.streak,...(o.streak||{})},settings:{...f.settings,...(o.settings||{})}};
   // v3: blocks now build 3D worlds. Unspent blocks carry over as-is; island buildings stay on the island.
   s.blocks=Math.max(0,Math.floor(+s.blocks||0));
   s.worlds=Array.isArray(s.worlds)?s.worlds.filter(w=>w&&typeof w.d==='string'&&w.d.length%4===0).slice(0,MAX_WORLDS).map(w=>({id:String(w.id||Math.random().toString(36).slice(2,9)),name:String(w.name||'World').slice(0,24),c:+w.c||0,u:+w.u||0,d:w.d})):[];
+  s.flDays=Array.isArray(s.flDays)?[...new Set(s.flDays.filter(d=>typeof d==='string'))].slice(-10):[];
   s.types=[...new Set([...START_TYPES,...(Array.isArray(s.types)?s.types.filter(t=>Number.isInteger(t)&&t>=0&&t<BTYPES.length):[])])].sort((a,b)=>a-b);
   if(!o.v||o.v<3){const spent=(s.built||[]).reduce((n,id)=>n+(PLACES.find(p=>p.id===id)?.cost||0),0);s.earned=Math.max(+s.earned||0,s.blocks+spent);s.v=3}
   return s}
@@ -796,6 +809,12 @@ let cur='home';
 function show(id){cur=id;document.body.classList.toggle('playing',id==='battle');document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));if(id!=='battle')musicOff();try{window.scrollTo(0,0)}catch(e){}}
 function refreshTop(){$('#blockCount').textContent=fmt(S.blocks);$('#streakTop').textContent=liveStreak();$('#sndBtn').setAttribute('aria-pressed',S.settings.sound);$('#musBtn').setAttribute('aria-pressed',S.settings.music)}
 function mastered(){return ALL.filter(k=>status(k)==='mastered').length}
+// Lightning fast: mastered and well past it (box 4+), and the last 4 answers were right, with no hint, in 3 seconds or less.
+const FLUENT_MS=3000;
+function isFluent(k){const f=S.facts[k];if(!f||status(k)!=='mastered'||f.box<4)return false;const h=f.hist||[],t=f.times||[];return h.length>=4&&h.slice(-4).every(x=>x==='f')&&t.length>=4&&t.slice(-4).every(x=>x<=FLUENT_MS)}
+function fluentCount(){return ALL.filter(isFluent).length}
+// 100% fluency counts a day when a round ends with all 91 facts lightning fast
+function markFluencyDay(){if(fluentCount()<ALL.length)return;const d=dayStr(new Date());if(!S.flDays.includes(d))S.flDays=[...S.flDays,d].slice(-10)}
 function rankInto(icon,name,bar,next,p){const r=rankOf(p);$(icon).innerHTML=rankSvg(r.col);$(name).textContent=r.name;$(bar).style.width=(r.hi?Math.round((p-r.lo)/(r.hi-r.lo)*100):100)+'%';$(next).textContent=r.hi?`${fmt(r.hi-p)} points to the next rank`:'Top rank reached';return r}
 function showHome(){
   show('home');const sc=$('#homeScene');clearSpr(sc);drawScene($('#homeCv'),S.rounds?0:.3);
@@ -907,7 +926,7 @@ function finish(){
   const newDay=bumpStreak();
   S.history=[...S.history,{t:Date.now(),mode:r.mode,n:r.first,ok:r.firstOk,fast:r.fast,score:r.score,avg:r.ms.length?Math.round(r.ms.reduce((s,x)=>s+x,0)/r.ms.length):0,dur:Math.round((Date.now()-r.start)/1000)}].slice(-60);
   let hatched=null;if(S.eggs>=3){S.eggs=0;hatched=hatch()}
-  const unl=checkUnlock();const newTypes=checkTypes();save();
+  markFluencyDay();const unl=checkUnlock();const newTypes=checkTypes();save();
   show('results');$('#rTitle').textContent=blitz?'Blitz complete':`${r.name} defeated`;
   $('#rStars').innerHTML=[1,2,3].map(i=>starSvg(i<=stars)).join('');
   $('#rScore').textContent=blitz?`${r.firstOk} right in 60s`:`${fmt(r.score)} pts`;
@@ -925,7 +944,7 @@ function finish(){
   if(lvAfter>lvBefore&&stage(lvAfter)>stage(lvBefore))queue.push(()=>modal(`${kk.name} is now ${STAGE[stage(lvAfter)]}`,`<img src="${kittenImg(kk,lvAfter)}" alt="" class="glow2"><p>${esc(kk.name)} leveled up to ${lvAfter} and got a new look.</p>`,[{t:'Nice',c:'pink'}]));
   if(hatched)queue.push(()=>hatchModal(hatched));
   if(unl!==null)queue.push(()=>modal(`×${unl} unlocked`,`<p>A new zone of Star Island just opened. Facts with ${unl} will start dropping into your quests.</p>`,[{t:'Let\'s go',c:'pink'}]));
-  newTypes.forEach(t=>queue.push(()=>{sfx('unlock');modal(`New block: ${BTYPES[t].name}`,`<img src="${swatchOf(t)}" alt=""><p>${esc(BTYPES[t].name)} is ready to build with in your worlds.</p>`,[{t:'Build',c:'pink',f:()=>{mq=[];showIsland()}},{t:'Later'}])}));
+  newTypes.forEach(t=>queue.push(()=>{sfx('unlock');const b=BTYPES[t];modal(b.top?`100% fact fluency!`:`New ${b.special?'special ':''}block: ${b.name}`,`<img src="${swatchOf(t)}" alt="" class="${b.top?'nova':b.special?'spec':''}"><p>${b.top?`Every one of the 91 facts is lightning fast, and you kept it up for days. You earned the ${esc(b.name)} block, the rarest block in Starbeat. It shimmers in your worlds.`:`${esc(b.name)} is ready to build with in your worlds.`}</p>`,[{t:'Build',c:'pink',f:()=>{mq=[];showIsland()}},{t:'Later'}])}));
   runQueue(queue);
 }
 function hatch(){const free=KITTENS.filter(k=>!S.kittens[k.id]);if(!free.length){S.kittens[S.active].xp+=20;return{bonus:true}}const k=free[Math.floor(Math.random()*free.length)];S.kittens[k.id]={xp:0};return k}
@@ -960,6 +979,8 @@ function needInfo(n){const[kind,v]=n;
   if(kind==='rank')return{have:rankOf(S.pts).t,v,txt:`Reach ${RANKS[Math.floor(v/3)]} rank`,bar:Math.min(1,S.pts/tierPts(v))};
   if(kind==='streak')return{have:liveStreak(),v,txt:`Play ${v} days in a row`};
   if(kind==='blitz')return{have:S.bestBlitz,v,txt:`Get ${v} right in one Blitz`};
+  if(kind==='fluent'){const h=fluentCount();return{have:h,v,txt:`Make ${v} facts lightning fast (${Math.min(h,v)} so far)`}}
+  if(kind==='fluency'){const fc=fluentCount(),d=S.flDays.length;return{have:fc>=ALL.length?d:0,v,txt:fc<ALL.length?`Make all 91 facts lightning fast (${fc} so far), then keep it up on ${v} different days`:`All 91 are lightning fast. Keep it up on ${v} different days (${Math.min(d,v)} of ${v})`,bar:Math.min(1,fc/ALL.length*.7+(fc>=ALL.length?Math.min(d,v)/v*.3:0))}}
   return{have:0,v:1,txt:''}}
 function checkTypes(){const out=[];BTYPES.forEach((b,i)=>{if(!b.need||S.types.includes(i))return;const n=needInfo(b.need);if(n.have>=n.v){S.types.push(i);out.push(i)}});S.types.sort((a,b)=>a-b);return out}
 const THUMBS='starbeat.thumbs';
@@ -977,8 +998,8 @@ function showIsland(){
       :`<div class="wcard"><div class="thumb empty">Empty slot</div><h3>World ${i+1}</h3><div class="small muted">Start fresh on a new island.</div><div class="row"><button class="btn pink" data-wnew="1">New world</button></div></div>`}
   $('#worlds').innerHTML=cards;
   $('#bColHead').textContent=`Block collection: ${S.types.length} of ${BTYPES.length}`;
-  const tiles=()=>{$('#bCol').innerHTML=BTYPES.map((b,i)=>{const on=S.types.includes(i);if(on)return`<div class="btile"><img src="${swatchOf(i)}" alt=""><div><b>${esc(b.name)}</b><span class="muted">Unlocked</span></div></div>`;
-    const n=needInfo(b.need),pc=Math.round(100*(n.bar??Math.min(1,n.have/n.v)));return`<div class="btile locked"><span class="lock"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><rect x="3" y="7" width="10" height="8" rx="1" fill="#b9b2de"/><path d="M5 7V5a3 3 0 0 1 6 0v2" stroke="#b9b2de" stroke-width="2" fill="none"/></svg></span><div><b>${esc(b.name)}</b><span class="muted">${esc(n.txt)}</span><div class="bar"><i style="width:${pc}%"></i></div></div></div>`}).join('')};
+  const tiles=()=>{$('#bCol').innerHTML=BTYPES.map((b,i)=>{const on=S.types.includes(i);const cls=b.top?'nova':b.special?'spec':'';if(on)return`<div class="btile ${cls}"><img src="${swatchOf(i)}" alt=""><div><b>${esc(b.name)}</b><span class="muted">${b.top?'Unlocked. 100% fact fluency':'Unlocked'}</span></div></div>`;
+    const n=needInfo(b.need),pc=Math.round(100*(n.bar??Math.min(1,n.have/n.v)));return`<div class="btile locked ${cls}"><span class="lock"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><rect x="3" y="7" width="10" height="8" rx="1" fill="#b9b2de"/><path d="M5 7V5a3 3 0 0 1 6 0v2" stroke="#b9b2de" stroke-width="2" fill="none"/></svg></span><div><b>${esc(b.name)}</b><span class="muted">${esc(n.txt)}</span><div class="bar"><i style="width:${pc}%"></i></div></div></div>`}).join('')};
   tiles();if(!BL)loadBlocks().then(()=>{if(cur==='island')tiles()}).catch(()=>{});
 }
 function newWorld(){if(S.worlds.length>=MAX_WORLDS)return;const used=new Set(S.worlds.map(w=>w.name));let n=1;while(used.has('World '+n))n++;
@@ -989,7 +1010,7 @@ let B=null,BW=null,bSaveT=0,bType=0,bToastT=0,bHelpT=0;
 function bToast(t){const e=$('#bToast');e.textContent=t;e.classList.add('on');clearTimeout(bToastT);bToastT=setTimeout(()=>e.classList.remove('on'),2200)}
 function bBank(){$('#bBank').textContent=fmt(S.blocks);$('#bUndo').disabled=!B||!B.canUndo()}
 function bHot(){const ts=S.types.filter(t=>t<BTYPES.length);if(!ts.includes(bType))bType=ts[0]??0;const locked=BTYPES.length-ts.length;
-  $('#bHot').innerHTML=ts.map(t=>`<button class="hslot ${t===bType?'sel':''}" data-btype="${t}" aria-label="${esc(BTYPES[t].name)}"><img src="${swatchOf(t)}" alt=""></button>`).join('')+(locked?`<button class="hslot more" data-bmore="1">${locked} more to unlock</button>`:'');
+  $('#bHot').innerHTML=ts.map(t=>`<button class="hslot ${t===bType?'sel':''} ${BTYPES[t].top?'nova':BTYPES[t].special?'spec':''}" data-btype="${t}" aria-label="${esc(BTYPES[t].name)}"><img src="${swatchOf(t)}" alt=""></button>`).join('')+(locked?`<button class="hslot more" data-bmore="1">${locked} more to unlock</button>`:'');
   $('#bTypeName').textContent=BTYPES[bType].name;B&&B.setType(bType)}
 function bTool(t){B&&B.setTool(t);$('#bPlace').classList.toggle('sel',t==='place');$('#bRemove').classList.toggle('sel',t==='remove');$('#bPlace').setAttribute('aria-pressed',t==='place');$('#bRemove').setAttribute('aria-pressed',t==='remove')}
 function bFlush(){clearTimeout(bSaveT);bSaveT=0;save()}
