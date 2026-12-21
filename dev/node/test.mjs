@@ -14,7 +14,7 @@ let b=mk(v1);
 ok(b.count()===2,'v1 world opens with its 2 blocks');
 const c=b._cell;ok(c(-16,0,15)===3&&c(0,3,0)===25,'v1 blocks keep their spots in the bigger island');
 ok(c(0,-1,0)===100&&c(0,-4,0)===1&&c(0,-8,0)===2,'ground is meadow, dirt then stone, 8 deep');
-ok(c(-24,-1,-24)===100&&c(-24,-8,-24)===-1,'island reaches x,z -24 and narrows underneath');
+ok(c(-24,-1,0)===100&&c(-24,-8,0)===-1&&c(0,-1,-24)!==100,'island reaches x,z -24 and narrows underneath');
 ok(c(23,-1,23)===B.WATER,'sea in the far corner');
 // tap at the middle: place on top of meadow
 aimFrom=[5.5,20,5.5];aimTo=[5.5,-0.5,5.5];b._tap(10,10);
@@ -34,14 +34,17 @@ const sx=21,sz=22,bed=[...Array(8)].map((_,i)=>-1-i).find(y=>c(sx,y,sz)!==B.WATE
 aimFrom=[sx+.5,20,sz+.5];aimTo=[sx+.5,-6,sz+.5];b.setTool('place');b.setType(3);b._tap(10,10);
 ok(c(sx,bed+1,sz)===3,'tapping the sea builds on the sea floor at y='+(bed+1));
 b.setTool('remove');b._tap(10,10);ok(c(sx,bed+1,sz)===B.WATER,'removing it brings the water back');
-b._tap(10,10);ok(notes.at(-1)==='The sea floor stays put.'&&c(sx,bed,sz)!==-1,'sea floor cannot be dug');
+b._tap(10,10);ok(notes.at(-1)==='The sea and its floor stay put.'&&c(sx,bed,sz)!==-1,'sea floor cannot be dug');
 // animals
-const h=b._herd;ok(h.list.length===3,'3 wild animals on open: '+h.list.map(a=>a.k).join(','));
+const h=b._herd;const farmN=h.list.filter(a=>a.k<4).length,pg=h.list.filter(a=>a.k===4),tu=h.list.filter(a=>a.k===5),wh=h.list.filter(a=>a.k===6);
+ok(farmN===3,'3 wild farm animals on open');ok(pg.length===5&&pg.every(a=>B.icy(a.x,a.z)),'5 penguins on the icy north coast');
+ok(tu.length===4&&wh.length===2,'4 sea turtles and 2 whales: '+tu.length+','+wh.length);
 for(let i=0;i<20*60;i++)tick(50);// 60 s
-ok(h.list.every(a=>a.gone||h._stand(a.x,a.y,a.z,a.k===1)),'after a minute every animal stands on something');
+ok(h.list.filter(a=>a.k===4).every(a=>B.icy(a.x,a.z))&&h.list.filter(a=>a.sw).every(a=>c(Math.floor(a.px),-1,Math.floor(a.pz))===B.WATER),'after a minute penguins stay on the ice coast and swimmers in the sea');
+ok(h.list.every(a=>a.gone||(a.sw||h._stand(a.x,a.y,a.z,a.k))),'after a minute every animal stands on something');
 console.log('animals',h.list.map(a=>[B.ANIMALS[a.k].id,a.x,a.y,a.z,a.mode,a.act,a.pen,a.leaving].join(' ')).join(' | '));
 // pen one: fence a ring of 2-high blocks around animal 0
-bank=10000;const a=h.list.find(x=>!x.gone&&x.y===0&&Math.abs(x.x)<18&&Math.abs(x.z)<18&&B.colKind(x.x,x.z)===0);if(!a){console.log('no land animal');process.exit(0)}const ax=a.x,az=a.z,ay=a.y;a.stay=999;a.path=[];
+bank=10000;const a=h.list.find(x=>!x.gone&&x.k<4&&x.y===0&&Math.abs(x.x)<18&&Math.abs(x.z)<18&&B.colKind(x.x,x.z)===0);if(!a){console.log('no land animal');process.exit(0)}h.tap(a);a.stay=999;const ax=a.x,az=a.z,ay=a.y;
 b.setTool('place');b.setType(3);
 const ring=[];for(let x=ax-2;x<=ax+2;x++)for(let z=az-2;z<=az+2;z++)if(Math.max(Math.abs(x-ax),Math.abs(z-az))===2)ring.push([x,z]);
 for(const[x,z]of ring){const y=(()=>{for(let y=ay+4;y>-8;y--)if(c(x,y-1,z)>=0&&c(x,y-1,z)!==B.WATER&&c(x,y,z)===-1)return y})();aimFrom=[x+.5,30,z+.5];aimTo=[x+.5,-8,z+.5];b._tap(10,10)}
@@ -59,7 +62,32 @@ const saved=b.animals();const d2=lastD;b.dispose();
 b=mk(d2,saved);const h2=b._herd;ok(h2.list.filter(x=>x.pen).length===saved.length,'penned animals come back when the world opens again: '+JSON.stringify(saved));
 for(let i=0;i<20;i++)tick(50);ok(h2.list.filter(x=>x.pen).length===saved.length,'and still count as penned');
 // tap an animal: stays
-const w=h2.list.find(x=>!x.pen);if(w){h2.tap(w);ok(w.stay>20,'tapped animal waits')}
+const w=h2.list.find(x=>!x.pen&&x.k<4);if(w){h2.tap(w);ok(w.stay>20,'tapped animal waits')}
 // perf: build time
 const t0=Date.now();for(let i=0;i<5;i++){b.setTool('place');aimFrom=[0.5,30,0.5];aimTo=[0.5,-8,0.5];b._tap(1,1)}console.log('5 places ms',Date.now()-t0);
 b.dispose();console.log('sounds',[...new Set(sounds)].join(','));
+// babies, feed and escapes, with a clock we control
+{const H=36e5;let T=1e12;const now=()=>T;notes.length=0;let esc=0;
+ // a ring pen 9 x 9 around the middle with two sheep and one cow inside
+ let d=B.HDR;const put=(x,y,z,t)=>{d+=AL[x+24]+AL[y+8]+AL[z+24]+AL[t]};for(let x=-5;x<=5;x++)for(let z=-5;z<=5;z++)if(Math.max(Math.abs(x),Math.abs(z))===5)put(x,0,z,3);
+ const pen=[[0,0,0,0,0,T-2*H],[0,1,0,1,0,T-2*H],[2,-2,0,2,0,T-2*H]];
+ const mk2=(dd,an,since,le=0)=>createBuilder(el,{blocks:dd,animals:an,since,lastEscape:le,now,onPlace:()=>true,onRemove(){},onChange:x=>{lastD=x},onNotice:t=>notes.push(t),onAnimals:a=>saves.push(a),onEscape:()=>esc++,sfx(){}});
+ let b3=mk2(d,pen,T-12*H);for(let i=0;i<10;i++)tick(50);let h3=b3._herd;
+ const sheep=h3.list.filter(a=>a.k===0&&a.pen),babies=sheep.filter(a=>a.born);
+ ok(babies.length>=2&&babies.length<=3,'12 h away with 2 fed sheep: '+babies.length+' lambs born ('+notes.join(' / ')+')');
+ ok(!h3.list.some(a=>a.k===2&&a.born),'a lone cow has no calf');
+ ok(babies.every(a=>h3.growth(a)<1&&h3.growth(a)>0),'lambs are part grown: '+babies.map(a=>h3.growth(a).toFixed(2)).join(','));
+ const R=h3._regions();ok(R.length===1&&R[0].cap===Math.floor(R[0].nodes.length/6),'one pen, room for '+R[0].cap+' animals in '+R[0].nodes.length+' squares');
+ let saved3=b3.animals();ok(saved3.length===3+babies.length&&saved3.every(x=>x.length===6),'babies saved with birth and feed times');b3.dispose();
+ // a week later, all unfed: no new babies (hungry), hungry warning, one escapes after the wait
+ T+=7*24*H;notes.length=0;b3=mk2(d,saved3,T-7*24*H);h3=b3._herd;for(let i=0;i<10;i++)tick(50);
+ ok(!h3.list.some(a=>a.born&&a.born>T-7*24*H+22*H),'no babies once they got hungry (a day after the last feed)');ok(notes.some(n=>/hungry/.test(n)),'hungry warning: '+notes[0]);
+ const before=h3.list.filter(a=>a.pen).length;for(let i=0;i<20*30;i++)tick(50);
+ ok(esc===1&&h3.list.filter(a=>a.pen).length===before-1&&notes.some(n=>/jumped the fence/.test(n)),'after 25 s one hungry animal jumps out: '+notes.at(-1));
+ ok(babies.every(x=>{const y=h3.list.find(q=>q.born===x.born);return!y||h3.growth(y)===1}),'a week later the lambs are grown');
+ const fr=b3.feed(100);ok(fr.fed===before-1&&h3.list.filter(a=>a.pen).every(a=>a.fed===T),'feeding feeds every penned animal: '+fr.fed);
+ ok(b3.feed(100).fed===0,'full animals do not eat again');saved3=b3.animals();b3.dispose();
+ // fed and open again 12 h later: they breed until the pen is full, never more
+ T+=12*H;b3=mk2(d,saved3,T-12*H,T);h3=b3._herd;for(let i=0;i<10;i++)tick(50);
+ for(let r=0;r<12;r++){const s4=b3.animals();b3.dispose();for(const x of s4)x[5]=T;T+=40*H;b3=mk2(d,s4,T-40*H,T);h3=b3._herd;for(let i=0;i<10;i++)tick(50);if(process.env.DBG)console.log('open',r,h3.list.filter(a=>a.pen).length,h3._regions().map(R=>R.members.length+'/'+R.cap+' n'+R.nodes.length).join(' '))}
+ const cap=h3._regions()[0].cap,n=h3.list.filter(a=>a.pen).length;ok(n<=cap&&n>=cap-2,'pen fills up to its room and stops: '+n+' of '+cap);b3.dispose()}

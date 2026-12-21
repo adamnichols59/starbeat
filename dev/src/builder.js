@@ -3,7 +3,7 @@
 import {WebGLRenderer,Scene,PerspectiveCamera,BufferGeometry,BufferAttribute,Mesh,MeshBasicMaterial,CanvasTexture,NearestFilter,SRGBColorSpace,Raycaster,Vector2,Vector3,Box3,LineSegments,EdgesGeometry,BoxGeometry,LineBasicMaterial,DoubleSide} from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 
-import {HALF,SIZE,MAXY,MINY,WATER,DUG,K,decode,encode,LOOKS,lookOf,groundAt,colKind,getAtlas,TS,ANIM,ANIMALS,animalParts,createHerd} from './blocks.js';
+import {HALF,SIZE,MAXY,MINY,WATER,DUG,K,decode,encode,LOOKS,lookOf,groundAt,colKind,getAtlas,TS,ANIM,ANIMALS,FARM,animalParts,createHerd} from './blocks.js';
 const inB=(x,y,z)=>x>=-HALF&&x<HALF&&z>=-HALF&&z<HALF&&y>MINY&&y<MAXY;
 const NL=SIZE*SIZE,gi=(x,y,z)=>(x+HALF)+(z+HALF)*SIZE+(y-MINY)*NL;
 
@@ -20,9 +20,11 @@ const FACES=[ // normal, 4 corners (ccw from outside), shade, tile slot (0 top,1
  {n:[0,0,1],v:[[0,0,1],[1,0,1],[1,1,1],[0,1,1]],s:.62,slot:1},
  {n:[0,0,-1],v:[[1,0,0],[0,0,0],[0,1,0],[1,1,0]],s:.62,slot:1}];
 
-export function createBuilder(el,{blocks,animals=[],onPlace,onRemove,onChange,onNotice,onAnimals=()=>{},sfx}){
+export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,now=()=>Date.now(),onPlace,onRemove,onChange,onNotice,onAnimals=()=>{},onEscape=()=>{},sfx}){
  const map=decode(blocks),U=new Int16Array(NL*-MINY).fill(-2);
- for(const[k,t]of map){const[x,y,z]=k.split(',').map(Number);if(y<0)U[gi(x,y,z)]=t}
+ for(const[k,t]of map){const[x,y,z]=k.split(',').map(Number);if(y>=0)continue;
+  if(t===DUG&&(colKind(x,z)>=2||!(GROUND[gi(x,y,z)]>=0&&GROUND[gi(x,y,z)]!==WATER))){map.delete(k);continue}// a dig where the coast is now sea
+  U[gi(x,y,z)]=t}
  let need=true,raf=0,alive=true;
  const renderer=new WebGLRenderer({antialias:false,alpha:true,preserveDrawingBuffer:true,powerPreference:'low-power'});
  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
@@ -110,7 +112,7 @@ export function createBuilder(el,{blocks,animals=[],onPlace,onRemove,onChange,on
  function dig(x,y,z,fromUndo){
   if(!natural(x,y,z))return false;
   if(y<=MINY){onNotice('That is the bottom of the island.');return false}
-  if(colKind(x,z)>=2){onNotice('The sea floor stays put.');return false}
+  if(colKind(x,z)>=2){onNotice('The sea and its floor stay put.');return false}
   if(herd&&herd.occupied(x,y+1,z)){onNotice('An animal is standing there.');return false}
   map.set(K(x,y,z),DUG);U[gi(x,y,z)]=DUG;if(!fromUndo)undo.push({a:'dig',x,y,z});sfx('remove');build();flash(x,y,z);save();
   if(!dugTold&&!fromUndo){dugTold=true;onNotice('Dug out. Island ground is free, so no blocks come back for it.')}return true}
@@ -139,32 +141,37 @@ export function createBuilder(el,{blocks,animals=[],onPlace,onRemove,onChange,on
  const shGeo=(()=>{const p=[0,0,0],i=[];for(let j=0;j<=16;j++){const a=j/16*Math.PI*2;p.push(Math.cos(a)*.34,0,Math.sin(a)*.42)}for(let j=1;j<=16;j++)i.push(0,j+1,j);const g=new BufferGeometry();g.setAttribute('position',new BufferAttribute(new Float32Array(p),3));g.setIndex(new BufferAttribute(new Uint16Array(i),1));return g})();
  const shMat=new MeshBasicMaterial({color:0x000000,transparent:true,opacity:.28,depthWrite:false});
  // little pictures for hearts, sparkles, splashes, grass bits and puffs, drawn in code
- const FX=['heart','sparkle','splash','grass','puff'],fxC=document.createElement('canvas');fxC.width=16*FX.length;fxC.height=16;{const c=fxC.getContext('2d'),px=(o,col,pts)=>{c.fillStyle=col;pts.forEach(([x,y,w=1,h=1])=>c.fillRect(o+x,y,w,h))};
+ const FX=['heart','sparkle','splash','grass','puff','food'],fxC=document.createElement('canvas');fxC.width=16*FX.length;fxC.height=16;{const c=fxC.getContext('2d'),px=(o,col,pts)=>{c.fillStyle=col;pts.forEach(([x,y,w=1,h=1])=>c.fillRect(o+x,y,w,h))};
   px(0,'#ff3d9a',[[3,3,4,2],[9,3,4,2],[2,5,12,3],[3,8,10,2],[5,10,6,2],[7,12,2,2]]);px(0,'#ffb3d6',[[4,4,2,2]]);
   px(16,'#ffe14a',[[7,1,2,14],[1,7,14,2],[5,5,6,6]]);px(16,'#ffffff',[[7,7,2,2]]);px(16,'#8ff3ff',[[3,3],[12,3],[3,12],[12,12]]);
   px(32,'#5fc2ff',[[7,2,2,2],[6,4,4,3],[5,7,6,4],[6,11,4,2]]);px(32,'#d8f5ff',[[6,7,1,2]]);
   px(48,'#46d97b',[[3,6,2,8],[7,3,2,11],[11,5,2,9]]);px(48,'#2f9e57',[[4,10,1,4],[8,9,1,5],[12,10,1,4]]);
-  px(64,'#f4f1ff',[[4,6,8,6],[2,8,12,3],[6,4,4,2]]);px(64,'#c9c2ef',[[4,11,8,1]])}
+  px(64,'#f4f1ff',[[4,6,8,6],[2,8,12,3],[6,4,4,2]]);px(64,'#c9c2ef',[[4,11,8,1]]);
+  px(80,'#ffffff',[[2,2,12,12]]);px(80,'#c98a3a',[[3,9,10,4],[4,13,8,1]]);px(80,'#ffd23f',[[4,5,2,4],[7,4,2,5],[10,5,2,4]]);px(80,'#ff9f2e',[[5,8,6,2]])}
  const fxT=new CanvasTexture(fxC);fxT.magFilter=NearestFilter;fxT.minFilter=NearestFilter;fxT.generateMipmaps=false;fxT.colorSpace=SRGBColorSpace;
  const fxG=FX.map((_,i)=>{const u0=i/FX.length+.002,u1=(i+1)/FX.length-.002,g=new BufferGeometry();g.setAttribute('position',new BufferAttribute(new Float32Array([-.5,-.5,0,.5,-.5,0,.5,.5,0,-.5,.5,0]),3));g.setAttribute('uv',new BufferAttribute(new Float32Array([u0,0,u1,0,u1,1,u0,1]),2));g.setIndex(new BufferAttribute(new Uint16Array([0,1,2,0,2,3]),1));return g});
  const parts=[];
- function fx(type,x,y,z,n=1){for(let j=0;j<n;j++){if(parts.length>60)parts.shift().m.removeFromParent();const m=new Mesh(fxG[FX.indexOf(type)],new MeshBasicMaterial({map:fxT,transparent:true,depthWrite:false}));
+ function fx(type,x,y,z,n=1){if(type==='spout'){for(let j=0;j<7;j++){fx('splash',x,y,z);const q=parts[parts.length-1];q.vy=2.6+Math.random()*1.2;q.s=.3}return}for(let j=0;j<n;j++){if(parts.length>60)parts.shift().m.removeFromParent();const m=new Mesh(fxG[FX.indexOf(type)],new MeshBasicMaterial({map:fxT,transparent:true,depthWrite:false}));
   m.position.set(x+(Math.random()-.5)*.5,y+Math.random()*.2,z+(Math.random()-.5)*.5);m.renderOrder=2;scene.add(m);
   parts.push({m,t:0,life:type==='puff'?.7:1.1,vy:type==='splash'?1.6:type==='grass'?.9:.7,g:type==='splash'||type==='grass'?3:0,s:type==='heart'?.32:.26})}}
  const meshes=new Map();
  function meshFor(a){let o=meshes.get(a.id);if(o)return o;const kg=KG[a.k],root=new Mesh(kg.body,aMat),head=new Mesh(kg.head,aMat);head.position.set(...kg.hp);root.add(head);
   const legs=kg.legs.map(l=>{const m=new Mesh(l.g,aMat);m.position.set(...l.pivot);root.add(m);return m});
-  const sh=new Mesh(shGeo,shMat);sh.position.y=.015;sh.renderOrder=1;root.add(sh);sh.scale.setScalar(a.k===3?1:.9);
+  if(!ANIMALS[a.k].swim){const sh=new Mesh(shGeo,shMat);sh.position.y=.015;sh.renderOrder=1;root.add(sh);sh.scale.setScalar(a.k===3?1:a.k===4?.65:.9)}
   scene.add(root);o={root,head,legs,h:a.h};meshes.set(a.id,o);return o}
  const NAME=k=>ANIMALS[k].name;
- const herd=createHerd({cell,natural,glow:()=>glows,saved:animals,onEvent(type,a){
+ const herd=createHerd({cell,natural,glow:()=>glows,saved:animals,since,lastEscape,now,onEvent(type,a){
+  if(type==='babiesAway'){onNotice(a===1?'A baby animal was born while you were away!':`${a} baby animals were born while you were away!`);onAnimals(herd.save());return}
+  if(type==='hungry'){onNotice(a?'Your animals are hungry. Tap Feed so they do not run off.':'Some of your animals are hungry. Tap Feed.');return}
   if(type==='fx'){const p=herd.pose(a.a),hh=ANIMALS[a.a.k].h;fx(a.type,p.x,p.y+(a.type==='grass'?.1:a.type==='splash'?.05:hh*.8),p.z,a.type==='heart'?3:1);return}
   const p=herd.pose(a);
   if(type==='spawn'||type==='leave')fx('puff',p.x,p.y+.3,p.z,3);
   if(type==='pen'){fx('heart',p.x,p.y+ANIMALS[a.k].h,p.z,4);sfx('unlock');onNotice(`You penned the ${NAME(a.k)}. It will stay in this world.`);onAnimals(herd.save())}
-  if(type==='free'){onNotice(`The ${NAME(a.k)} can get out of its pen now.`);onAnimals(herd.save())}}});
+  if(type==='free'){onNotice(`The ${NAME(a.k)} can get out of its pen now.`);onAnimals(herd.save())}
+  if(type==='baby'){fx('heart',p.x,p.y+.5,p.z,4);sfx('hatch');onNotice(`A baby ${NAME(a.k)} was born!`);onAnimals(herd.save())}
+  if(type==='escape'){fx('puff',p.x,p.y+.3,p.z,2);onNotice(`The hungry ${NAME(a.k)} jumped the fence and ran off. Feed your animals to keep them.`);onEscape();onAnimals(herd.save())}}});
  let petTold=0;
- function petAnimal(a){herd.tap(a);sfx('pet',a.k);if(!a.pen&&petTold++<2)onNotice(`The ${NAME(a.k)} will wait here for a bit. Build a fence around it to keep it.`);need=true}
+ function petAnimal(a){herd.tap(a);sfx('pet',a.k);if(a.k<FARM&&!a.pen&&petTold++<2)onNotice(`The ${NAME(a.k)} will wait here for a bit. Build a fence around it to keep it.`);need=true}
  const v3=new Vector3();
  function pickAnimal(cx,cy,h){const r=cvs.getBoundingClientRect();let best=null,bd=1e9;
   const hd=h?camera.position.distanceTo(v3.set(h.x+.5,h.y+.5,h.z+.5)):1e9;
@@ -181,10 +188,14 @@ export function createBuilder(el,{blocks,animals=[],onPlace,onRemove,onChange,on
    o.root.position.set(p.x,p.y+(p.moving?Math.abs(Math.sin(a.phase))*.045:0),p.z);
    let want=o.h;if(a.stay>0)want=Math.atan2(camera.position.x-p.x,camera.position.z-p.z);else if(p.moving&&(p.dx||p.dz))want=Math.atan2(p.dx,p.dz);
    let d=want-o.h;d=Math.atan2(Math.sin(d),Math.cos(d));o.h+=d*Math.min(1,dt*7);o.root.rotation.y=o.h;
-   const sw=p.moving?Math.sin(a.phase)*.55:0;o.legs.forEach((m,i)=>m.rotation.x=(i===0||i===3?sw:-sw));
+   if(a.k===6)o.legs[0].rotation.x=Math.sin(clock*1.6+a.id)*.28;
+   else if(a.k===5)o.legs.forEach((m,i)=>m.rotation.y=Math.sin(clock*(p.moving?3:1.2)+(i<2?0:1.6))*(i%2?-.45:.45));
+   else if(a.k===4)o.legs.forEach((m,i)=>m.rotation.z=(i?-1:1)*(p.moving?.35+Math.sin(a.phase)*.25:.12));
+   else{const sw=p.moving?Math.sin(a.phase)*.55:0;o.legs.forEach((m,i)=>m.rotation.x=(i===0||i===3?sw:-sw))}
+   o.root.rotation.z=a.k===4&&p.moving?Math.sin(a.phase*.5)*.12:0;
    o.head.rotation.x=a.act==='graze'&&!p.moving?.6+Math.sin(clock*9+a.id)*.07:a.stay>0?-.15:Math.sin(clock*.8+a.id)*.05;
    o.head.rotation.y=!p.moving&&a.stay<=0&&a.act!=='graze'?Math.sin(clock*.6+a.id*2)*.35:0;
-   const s=a.sc<1?a.sc*a.sc*(3-2*a.sc):1;o.root.scale.setScalar(Math.max(.001,s))}
+   const s=(a.sc<1?a.sc*a.sc*(3-2*a.sc):1)*(.5+.5*p.g);o.root.scale.setScalar(Math.max(.001,s));o.head.scale.setScalar(1+.3*(1-p.g))}// babies are small with big heads
   for(const[id,o]of meshes)if(!live.has(id)){o.root.removeFromParent();meshes.delete(id)}
   for(let i=parts.length-1;i>=0;i--){const q=parts[i];q.t+=dt;if(q.t>=q.life){q.m.removeFromParent();q.m.material.dispose();parts.splice(i,1);continue}
    q.vy-=q.g*dt;q.m.position.y+=q.vy*dt;q.m.quaternion.copy(camera.quaternion);q.m.scale.setScalar(q.s*(1+q.t*.4));q.m.material.opacity=Math.min(1,(q.life-q.t)*3)}
@@ -197,7 +208,7 @@ export function createBuilder(el,{blocks,animals=[],onPlace,onRemove,onChange,on
   if(need){need=false;renderer.render(scene,camera)}}
  build();loop();
  return{
-  setTool(t){tool=t},setType(t){type=t},count,animals:()=>herd.save(),pens:()=>herd.list.filter(a=>a.pen&&!a.gone).length,
+  setTool(t){tool=t},setType(t){type=t},count,animals:()=>herd.save(),pens:()=>herd.pens(),feed(n){const r=herd.feed(n);if(r.fed){sfx('pet',0);onAnimals(herd.save())}need=true;return r},
   undo(){const u=undo.pop();if(!u)return false;if(u.a==='dig')undig(u.x,u.y,u.z);else if(u.a==='add')remove(u.x,u.y,u.z,true);else if(!place(u.x,u.y,u.z,u.t,true))undo.push(u);return true},
   canUndo:()=>undo.length>0,
   recenter:home,

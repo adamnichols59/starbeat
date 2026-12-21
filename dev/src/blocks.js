@@ -13,9 +13,14 @@ export function countBlocks(d){d=upgrade(d);let n=0;for(let i=HDR.length;i+3<d.l
 
 /* ---------- island shape ---------- */
 // Distance from the shore, in blocks: positive inland. The old 32 x 32 middle is always at least 3 inland.
+// Warm coast on the south and east, icy coast along the north (Dec 21 2026).
+const north=(x,z)=>z+20.3+.5*Math.sin(x*.31+3)+.3*Math.sin(x*.13);
 export function shore(x,z){
  const a=20.1+.9*Math.sin(x*.45)+.6*Math.sin(x*.17+2)-z,b=20.1+.8*Math.sin(z*.39+1)+.6*Math.sin(z*.21+4)-x,R=4;
- return a<R&&b<R?R-Math.hypot(R-a,R-b):Math.min(a,b)}
+ return Math.min(a<R&&b<R?R-Math.hypot(R-a,R-b):Math.min(a,b),north(x,z))}
+// on the icy north coast?
+export const icy=(x,z)=>{const n=north(x+.5,z+.5);return n<6&&n<=shore(x+.5,z+.5)+.001};
+const floe=(x,z)=>Math.sin(x*.9+z*.4)+Math.sin(z*1.3-x*.55+2)>.9;
 // column kind: 0 land, 1 beach, 2-4 sea (depth 1-3)
 export function colKind(x,z){const d=shore(x+.5,z+.5);return d>=3?0:d>=0?1:d>=-2.2?2:d>=-4.5?3:4}
 // fixed ground before any digging: 100 meadow, 1 dirt, 2 stone, 5 sand, WATER, -1 air
@@ -24,9 +29,11 @@ export function groundAt(x,y,z){
  const e=Math.min(x+HALF,HALF-1-x,z+HALF,HALF-1-z);if(y<-4&&e<-4-y)return -1;// the floating island narrows underneath
  const k=colKind(x,z);
  if(k===0)return y===-1?100:y>=-4?1:2;
- if(k===1)return y>=-2?5:y>=-4?1:2;
+ const ic=icy(x,z);
+ if(k===1)return ic?(y===-1?9:y>=-4?1:2):y>=-2?5:y>=-4?1:2;// snow on the icy coast, sand elsewhere
  const bed=-k;// sea floor top: -2, -3 or -4
- return y>bed?WATER:y>=bed-1?5:y>=-4?1:2}
+ if(ic&&y===-1&&k>=2&&floe(x,z))return 10;// ice floes float on the northern sea
+ return y>bed?WATER:y>=bed-1?(ic?2:5):y>=-4?1:2}
 
 /* ---------- textures (16x16 pixel tiles, drawn in code) ---------- */
 // Per type: [top, side, bottom] tile painters. glow = always full bright, see = see-through.
@@ -97,7 +104,10 @@ export function swatch(id){getAtlas();const L=LOOKS[id]||LOOKS[0],n=L.t[L.t.leng
 /* ---------- animals ---------- */
 // Cute farm animals, drawn as soft round shapes (original designs). Wild ones wander in from the land edges and
 // later wander off again. One fenced in so it cannot reach an edge is "penned": it stays and is saved with the world.
-export const ANIMALS=[{id:'sheep',name:'sheep',speed:1.3,w:3,h:.7},{id:'pig',name:'pig',speed:1.5,w:3,h:.62},{id:'cow',name:'cow',speed:1.05,w:2,h:.8},{id:'unicorn',name:'unicorn',speed:1.7,w:1,h:1.1}];
+// 0-3 farm animals (wander in and out, can be penned). 4 penguin lives on the icy north coast. 5 sea turtle and 6 whale swim.
+export const ANIMALS=[{id:'sheep',name:'sheep',speed:1.3,w:3,h:.7},{id:'pig',name:'pig',speed:1.5,w:3,h:.62,water:'wade'},{id:'cow',name:'cow',speed:1.05,w:2,h:.8},{id:'unicorn',name:'unicorn',speed:1.7,w:1,h:1.1},
+ {id:'penguin',name:'penguin',speed:1.1,w:0,h:.62,water:'swim',zone:'icy',sea:1},{id:'turtle',name:'sea turtle',speed:.55,w:0,h:.3,sea:1,swim:1},{id:'whale',name:'whale',speed:.42,w:0,h:1,sea:1,swim:1}];
+export const FARM=4;// kinds below this can be penned, fed and have babies
 const lin=h=>{const n=parseInt(h.slice(1),16);return[(n>>16)/255,(n>>8&255)/255,(n&255)/255].map(v=>Math.pow(v,2.2))};
 const LD=(()=>{const v=[.45,.8,.4],l=Math.hypot(...v);return v.map(x=>x/l)})();
 function ell(G,cx,cy,cz,rx,ry,rz,col,fn){const big=rx>.15,su=fn?20:big?14:10,sv=fn?14:big?10:7,base=G.p.length/3,C=lin(col),F=fn&&lin(fn.col);
@@ -143,95 +153,180 @@ export function animalParts(k){
   for(const s of[-1,1]){ell(head,s*.09,.92,.36,.035,.06,.03,'#fdf9ff');ell(head,s*.03,.7,.615,.012,.016,.006,'#d77aa6')}
   eyes(head,.085,.79,.555,.034,.042);blush(head,.12,.71,.53);
   for(const sx of[-1,1])for(const sz of[-1,1])leg(sx*.13,.3,sz*.2,.16,.055,.15,'#fdf9ff','#ffd479')}
+ if(k===4){// penguin
+  const D='#26263a',Wt='#f6f6ff',O='#ff9f2e';
+  ell(body,0,.3,0,.2,.27,.18,D,{col:Wt,f:(x,y,z)=>z>.05&&y<.46&&Math.abs(x)<.15});for(const s of[-1,1])ell(body,s*.07,.03,.07,.06,.025,.08,O);
+  hp=[0,.48,0];ell(head,0,.53,.02,.16,.15,.15,D,{col:Wt,f:(x,y,z)=>z>.09&&y<.6&&Math.abs(x)<.11});ell(head,0,.5,.17,.05,.03,.06,O);
+  eyes(head,.06,.56,.145,.025,.03);blush(head,.095,.5,.13);
+  for(const s of[-1,1]){const G=NG();ell(G,s*.21,.3,0,.035,.13,.08,D);legs.push({G,pivot:[s*.19,.4,0]})}}
+ if(k===5){// sea turtle
+  ell(body,0,.16,0,.27,.12,.32,'#3fa36b',{col:'#2a7a4c',f:(x,y,z)=>Math.sin(x*26)*Math.sin(z*22)>.35});ell(body,0,.09,0,.24,.05,.29,'#e8dca0');ell(body,0,.1,-.33,.04,.03,.07,'#7fd19a');
+  hp=[0,.14,.3];ell(head,0,.16,.41,.09,.08,.1,'#7fd19a');eyes(head,.05,.19,.48,.018,.022);blush(head,.065,.15,.47);
+  for(const s of[-1,1]){let G=NG();ell(G,s*.3,.1,.2,.13,.025,.06,'#6cc489');legs.push({G,pivot:[s*.2,.12,.15]});G=NG();ell(G,s*.22,.1,-.27,.07,.02,.05,'#6cc489');legs.push({G,pivot:[s*.17,.12,-.22]})}}
+ if(k===6){// whale
+  const Bl='#5577c9';
+  ell(body,0,.5,0,.55,.48,.95,Bl,{col:'#d9e6ff',f:(x,y,z)=>y<.36&&z>-.6});for(const s of[-1,1])ell(body,s*.52,.3,.3,.22,.05,.12,'#4a69b3');ell(body,0,.99,.15,.06,.02,.04,'#3b558f');
+  hp=[0,.5,.6];eyes(head,.31,.58,.8,.05,.06);blush(head,.36,.44,.76);ell(head,0,.36,.92,.12,.015,.02,'#2b3f70');
+  const G=NG();ell(G,0,.55,-1.12,.17,.15,.34,Bl);for(const s of[-1,1])ell(G,s*.28,.6,-1.42,.3,.05,.16,Bl);legs.push({G,pivot:[0,.55,-.82]})}
  const rel=(G,p)=>{for(let i=0;i<G.p.length;i+=3){G.p[i]-=p[0];G.p[i+1]-=p[1];G.p[i+2]-=p[2]}return G};
  return{body,head:rel(head,hp),hp,legs:legs.map(l=>({G:rel(l.G,l.pivot),pivot:l.pivot}))}}
 
-// The herd: movement, pens, coming and going. cell(x,y,z): current type (-1 air, WATER sea). natural(x,y,z): untouched island ground.
-// glow(): positions of glowing blocks. All randomness comes from rand so tests can repeat a run.
+
+// The herd: movement, pens, babies, feeding, coming and going, and the sea animals.
+// cell(x,y,z): current type (-1 air, WATER sea). natural(x,y,z): untouched island ground. glow(): positions of glowing blocks.
+// now(): clock in ms (real time, so babies grow and animals get hungry between visits). since: when this world was last open.
+// All randomness comes from rand so tests can repeat a run.
 const NL=SIZE*SIZE,NN=NL*(MAXY-MINY);
 const ni=(x,y,z)=>(x+HALF)+(z+HALF)*SIZE+(y-MINY)*NL;
 const nx_=n=>n%SIZE-HALF,nz_=n=>Math.floor(n%NL/SIZE)-HALF,ny_=n=>Math.floor(n/NL)+MINY;
-const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
+const DIRS=[[1,0],[-1,0],[0,1],[0,-1]],DIR8=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 export const isEdge=(x,z)=>x===-HALF||x===HALF-1||z===-HALF||z===HALF-1;
-export function createHerd({cell,natural,glow=()=>[],saved=[],rand=Math.random,onEvent=()=>{}}){
- const list=[];let uid=1,spawnT=4,checkI=0,checkT=0,dirty=true;
+const HOUR=36e5;
+export const TIMES={GROW:48*HOUR,BREED:3*HOUR,FULL:12*HOUR,HUNGRY:24*HOUR,STARVE:72*HOUR,ESCAPE_GAP:24*HOUR,ESCAPE_WAIT:25};
+export function createHerd({cell,natural,glow=()=>[],saved=[],now=()=>Date.now(),since=0,lastEscape=0,rand=Math.random,onEvent=()=>{}}){
+ const list=[];let uid=1,spawnT=4,checkI=0,checkT=0,dirty=true,caught=false,clock=0,breedT=20,regions=[],escape=null,swimOk=null;
  const inXZ=(x,z)=>x>=-HALF&&x<HALF&&z>=-HALF&&z<HALF;
  const solid=t=>t>=0&&t!==WATER;
- function stand(x,y,z,pig){if(!inXZ(x,z)||y<=MINY||y>=MAXY-1)return false;const c=cell(x,y,z),b=cell(x,y-1,z);
-  if(c===-1)return solid(b);
-  return!!pig&&c===WATER&&cell(x,y+1,z)===-1&&solid(b)}
- function nbrs(n,pig,out){out.length=0;const x=nx_(n),y=ny_(n),z=nz_(n);
+ const farm=a=>a.k<FARM;
+ function stand(x,y,z,k=0){if(!inXZ(x,z)||y<=MINY||y>=MAXY-1)return false;const A=ANIMALS[k];
+  if(A.zone==='icy'&&(!icy(x,z)||colKind(x,z)<1))return false;
+  const c=cell(x,y,z);
+  if(c===-1)return solid(cell(x,y-1,z));
+  if(c!==WATER||!A.water||cell(x,y+1,z)!==-1)return false;
+  return A.water==='swim'||solid(cell(x,y-1,z))}
+ function nbrs(n,k,out){out.length=0;const x=nx_(n),y=ny_(n),z=nz_(n),wet=!!ANIMALS[k].water;
   for(const[dx,dz]of DIRS){const X=x+dx,Z=z+dz;if(!inXZ(X,Z))continue;
-   if(stand(X,y,Z,pig)){out.push(ni(X,y,Z));continue}
+   if(stand(X,y,Z,k)){out.push(ni(X,y,Z));continue}
    const here=cell(X,y,Z);
-   if((here===-1||pig&&here===WATER)&&stand(X,y-1,Z,pig)){out.push(ni(X,y-1,Z));continue}
-   if(natural(X,y,Z)&&cell(x,y+1,z)===-1&&stand(X,y+1,Z,pig))out.push(ni(X,y+1,Z))}
+   if((here===-1||wet&&here===WATER)&&stand(X,y-1,Z,k)){out.push(ni(X,y-1,Z));continue}
+   if(natural(X,y,Z)&&cell(x,y+1,z)===-1&&stand(X,y+1,Z,k))out.push(ni(X,y+1,Z))}
   return out}
  const mark=new Uint32Array(NN),par=new Int32Array(NN),dep=new Uint16Array(NN);let gen=0;const Q=new Int32Array(8192),NB=[];
  // breadth-first walk from node s. goal(n) -> path to the first goal; otherwise the list of nodes reached.
- function bfs(s,pig,maxD,goal,maxN=6000){gen++;let h=0,t=0;Q[t++]=s;mark[s]=gen;par[s]=-1;dep[s]=0;const seen=[];
+ function bfs(s,k,maxD,goal,maxN=6000){gen++;let h=0,t=0;Q[t++]=s;mark[s]=gen;par[s]=-1;dep[s]=0;const seen=[];
   while(h<t){const n=Q[h++];seen.push(n);if(goal&&goal(n)){const p=[];let c=n;while(c!==s){p.push(c);c=par[c]}return p.reverse()}
-   if(dep[n]>=maxD||t>=maxN)continue;for(const m of nbrs(n,pig,NB))if(mark[m]!==gen){mark[m]=gen;par[m]=n;dep[m]=dep[n]+1;if(t<Q.length)Q[t++]=m}}
+   if(dep[n]>=maxD||t>=maxN)continue;for(const m of nbrs(n,k,NB))if(mark[m]!==gen){mark[m]=gen;par[m]=n;dep[m]=dep[n]+1;if(t<Q.length)Q[t++]=m}}
   return goal?null:seen}
  const edgeGoal=n=>isEdge(nx_(n),nz_(n));
- const canLeave=a=>!!bfs(ni(a.x,a.y,a.z),a.k===1,400,edgeGoal);
- function add(k,x,y,z,pen){const a={id:uid++,k,x,y,z,fx:x,fy:y,fz:z,prog:1,path:[],mode:'idle',timer:.5+rand()*2,life:60+rand()*80,pen:!!pen,stay:0,hop:0,h:rand()*Math.PI*2,sc:pen?1:0,act:'',phase:0,leaving:false,gone:false,penT:0};list.push(a);return a}
+ const canLeaveFrom=(n,k)=>!!bfs(n,k,400,edgeGoal);
+ const canLeave=a=>canLeaveFrom(ni(a.x,a.y,a.z),a.k);
+ const growth=a=>a.born?Math.min(1,Math.max(0,(now()-a.born)/TIMES.GROW)):1;
+ const adult=a=>growth(a)>=1;
+ const hungry=a=>farm(a)&&a.pen&&now()-a.fed>TIMES.HUNGRY;
+ const starving=a=>farm(a)&&a.pen&&now()-a.fed>TIMES.STARVE;
+ function add(k,x,y,z,pen){const a={id:uid++,k,x,y,z,fx:x,fy:y,fz:z,prog:1,path:[],mode:'idle',timer:.5+rand()*2,life:ANIMALS[k].sea?Infinity:60+rand()*80,pen:!!pen,stay:0,hop:0,h:rand()*Math.PI*2,sc:pen?1:0,act:'',phase:0,leaving:false,gone:false,born:0,fed:0,jump:0,hintT:rand()*4};list.push(a);return a}
  function pickKind(){const tot=ANIMALS.reduce((s,a)=>s+a.w,0);let r=rand()*tot;for(let i=0;i<ANIMALS.length;i++){r-=ANIMALS[i].w;if(r<0)return i}return 0}
- const busy=(x,y,z,not)=>list.some(a=>a!==not&&!a.gone&&(a.x===x&&a.y===y&&a.z===z||a.path.length&&(()=>{const n=a.path[a.path.length-1];return nx_(n)===x&&ny_(n)===y&&nz_(n)===z})()));
- function floorAt(x,z,top=MAXY-2){for(let y=top;y>MINY;y--)if(stand(x,y,z))return y;return null}
+ const target=a=>a.path.length?a.path[a.path.length-1]:-1;
+ const busy=(x,y,z,not)=>list.some(a=>a!==not&&!a.gone&&!a.sw&&(a.x===x&&a.y===y&&a.z===z||a.path.length&&a.path[0]===ni(x,y,z)));
+ function floorAt(x,z,top=MAXY-2,k=0){for(let y=top;y>MINY;y--)if(stand(x,y,z,k))return y;return null}
  function spawnEdge(){for(let tries=0;tries<40;tries++){const s=Math.floor(rand()*4),v=Math.floor(rand()*SIZE)-HALF,x=s<2?(s?HALF-1:-HALF):v,z=s<2?v:(s===2?HALF-1:-HALF);
-  if(colKind(x,z)>1||!stand(x,0,z)||!natural(x,-1,z)||busy(x,0,z))continue;const a=add(pickKind(),x,0,z);a.timer=0;onEvent('spawn',a);return a}return null}
+  if(colKind(x,z)>1||icy(x,z)||!stand(x,0,z)||!natural(x,-1,z)||busy(x,0,z))continue;const a=add(pickKind(),x,0,z);a.timer=0;onEvent('spawn',a);return a}return null}
  function spawnInland(){for(let tries=0;tries<60;tries++){const x=Math.floor(rand()*(SIZE-8))-HALF+4,z=Math.floor(rand()*(SIZE-8))-HALF+4;
-  if(colKind(x,z)>0||!stand(x,0,z)||!natural(x,-1,z)||busy(x,0,z))continue;return add(pickKind(),x,0,z)}return null}
- for(const s of saved){if(!Array.isArray(s)||s.length<4)continue;const[k,x,y,z]=s.map(v=>Math.round(+v||0));if(!ANIMALS[k]||!inXZ(x,z))continue;
-  let Y=stand(x,y,z,k===1)?y:floorAt(x,z,Math.min(MAXY-2,y+3));if(Y===null)continue;add(k,x,Y,z,true)}
- const wild=()=>list.filter(a=>!a.pen&&!a.gone).length;
+  if(colKind(x,z)>0||!stand(x,0,z)||!natural(x,-1,z)||busy(x,0,z)||!canLeaveFrom(ni(x,0,z),0))continue;return add(pickKind(),x,0,z)}return null}// never inside a pen
+ function spawnPenguin(){for(let tries=0;tries<80;tries++){const x=Math.floor(rand()*SIZE)-HALF,z=-HALF+Math.floor(rand()*8);if(!icy(x,z))continue;
+  const y=floorAt(x,z,2,4);if(y===null||busy(x,y,z))continue;return add(4,x,y,z)}return null}
+ // sea animals swim on a flat grid of sea columns: turtles along the warm south coast, whales in its deeper water
+ function okCol(x,z,k){if(!inXZ(x,z)||icy(x,z)||cell(x,-1,z)!==WATER||cell(x,0,z)!==-1)return false;return k===5?z>=10:(z>=10||x>=10)&&cell(x,-2,z)===WATER}
+ function swimCols(k){if(!swimOk)swimOk={};if(!swimOk[k]){const L=[];for(let x=-HALF;x<HALF;x++)for(let z=-HALF;z<HALF;z++)if(okCol(x,z,k))L.push([x,z]);swimOk[k]=L}return swimOk[k]}
+ function spawnSwimmer(k){const L=swimCols(k);if(L.length<6)return null;const[x,z]=L[Math.floor(rand()*L.length)];const a=add(k,x,-1,z);a.sw=true;a.px=x+.5;a.pz=z+.5;a.sc=1;a.dive=8+rand()*10;a.rise=0;return a}
+ function swimPath(a,tx,tz){const k=a.k,sx=Math.floor(a.px),sz=Math.floor(a.pz),key=(x,z)=>x+','+z,prev=new Map([[key(sx,sz),null]]),q=[[sx,sz]];
+  for(let h=0;h<q.length&&h<3000;h++){const[x,z]=q[h];if(x===tx&&z===tz){const p=[];let c=key(x,z);while(c){const[a1,b1]=c.split(',').map(Number);p.push([a1,b1]);c=prev.get(c)}p.pop();return p}
+   for(const[dx,dz]of DIR8){const X=x+dx,Z=z+dz,K2=key(X,Z);if(prev.has(K2)||!okCol(X,Z,k))continue;if(dx&&dz&&(!okCol(x+dx,z,k)||!okCol(x,z+dz,k)))continue;prev.set(K2,key(x,z));q.push([X,Z])}}
+  return null}
+ for(const s of saved){if(!Array.isArray(s)||s.length<4)continue;const[k,x,y,z]=s.slice(0,4).map(v=>Math.round(+v||0));if(!ANIMALS[k]||k>=FARM||!inXZ(x,z))continue;
+  let Y=stand(x,y,z,k)?y:floorAt(x,z,Math.min(MAXY-2,y+3),k);if(Y===null)continue;const a=add(k,x,Y,z,true);a.born=+s[4]||0;a.fed=+s[5]||since||now()}
+ const wild=()=>list.filter(a=>farm(a)&&!a.pen&&!a.gone).length;
  const start=Math.max(0,3-wild());for(let i=0;i<start;i++)spawnInland();
+ for(let i=0;i<5;i++)spawnPenguin();for(let i=0;i<4;i++)spawnSwimmer(5);for(let i=0;i<2;i++)spawnSwimmer(6);
  function setPath(a,p){a.path=p?p.reverse():[];a.prog=1}// stored reversed: next step at the end
- function decide(a){const pig=a.k===1,me=ni(a.x,a.y,a.z);a.act='';
-  if(a.leaving&&!a.pen){if(isEdge(a.x,a.z)){a.gone=true;onEvent('leave',a);return}const p=bfs(me,pig,200,edgeGoal);if(p){setPath(a,p);return}a.timer=2;return}
-  if(a.stay>0){a.timer=.4;return}
-  const r=rand(),below=a.y-1;
-  if((a.k===0||a.k===2)&&r<.45&&cell(a.x,below,a.z)===100&&natural(a.x,below,a.z)){a.act='graze';a.timer=2.5+rand()*3;return}
-  if(pig&&r<.35&&cell(a.x,a.y,a.z)!==WATER){const p=bfs(me,true,12,n=>cell(nx_(n),ny_(n),nz_(n))===WATER);if(p){setPath(a,p);a.act='wade';return}}
-  if(pig&&cell(a.x,a.y,a.z)===WATER&&r<.6){a.act='splash';a.timer=3+rand()*3;return}
-  if(a.k===3&&r<.4){const G=glow().filter(g=>Math.abs(g[0]-a.x)+Math.abs(g[2]-a.z)<12);if(G.length){const near=n=>{const x=nx_(n),y=ny_(n),z=nz_(n);return G.some(g=>Math.abs(g[0]-x)<=1&&Math.abs(g[2]-z)<=1&&Math.abs(g[1]-y)<=2)};
-   if(near(me)){a.act='sparkle';a.timer=3+rand()*3;return}const p=bfs(me,false,14,near);if(p){setPath(a,p);a.act='sparkle';return}}}
-  if(r<.8){const seen=bfs(me,pig,6).filter(n=>n!==me&&!busy(nx_(n),ny_(n),nz_(n),a));if(seen.length){const g=seen[Math.floor(rand()*seen.length)];setPath(a,bfs(me,pig,6,n=>n===g));if(a.path.length)return}}
+ function decide(a){const k=a.k,me=ni(a.x,a.y,a.z);a.act='';a.timer=.4;
+  if(a.leaving&&!a.pen){if(isEdge(a.x,a.z)){a.gone=true;onEvent('leave',a);return}const p=bfs(me,k,200,edgeGoal);if(p){setPath(a,p);return}a.timer=2;return}
+  if(a.stay>0)return;
+  const r=rand(),below=a.y-1,inW=cell(a.x,a.y,a.z)===WATER;
+  if((k===0||k===2)&&r<.45&&cell(a.x,below,a.z)===100&&natural(a.x,below,a.z)){a.act='graze';a.timer=2.5+rand()*3;return}
+  if((k===1||k===4)&&r<(k===4?.45:.35)&&!inW){const p=bfs(me,k,12,n=>cell(nx_(n),ny_(n),nz_(n))===WATER);if(p){setPath(a,p);a.act='wade';return}}
+  if((k===1||k===4)&&inW&&r<.6){a.act='splash';a.timer=3+rand()*3;return}
+  if(k===3&&r<.4){const G=glow().filter(g=>Math.abs(g[0]-a.x)+Math.abs(g[2]-a.z)<12);if(G.length){const near=n=>{const x=nx_(n),y=ny_(n),z=nz_(n);return G.some(g=>Math.abs(g[0]-x)<=1&&Math.abs(g[2]-z)<=1&&Math.abs(g[1]-y)<=2)};
+   if(near(me)){a.act='sparkle';a.timer=3+rand()*3;return}const p=bfs(me,k,14,near);if(p){setPath(a,p);a.act='sparkle';return}}}
+  if(r<.8){const seen=bfs(me,k,6).filter(n=>n!==me&&!busy(nx_(n),ny_(n),nz_(n),a));if(seen.length){const g=seen[Math.floor(rand()*seen.length)];setPath(a,bfs(me,k,6,n=>n===g));if(a.path.length)return}}
   a.timer=1.2+rand()*3}
- function snap(a){const Y=floorAt(a.x,a.z,Math.min(MAXY-2,a.y+2));if(Y!==null&&Y>=a.y-6){a.y=Y;a.fy=Y;a.fx=a.x;a.fz=a.z;a.path=[];a.prog=1;return true}
-  for(const[dx,dz]of DIRS){const X=a.x+dx,Z=a.z+dz;if(!inXZ(X,Z))continue;const y2=floorAt(X,Z,Math.min(MAXY-2,a.y+2));if(y2!==null){a.x=X;a.z=Z;a.y=y2;a.fx=X;a.fy=y2;a.fz=Z;a.path=[];a.prog=1;return true}}
+ function snap(a){const Y=floorAt(a.x,a.z,Math.min(MAXY-2,a.y+2),a.k);if(Y!==null&&Y>=a.y-6){a.y=Y;a.fy=Y;a.fx=a.x;a.fz=a.z;a.path=[];a.prog=1;return true}
+  for(const[dx,dz]of DIRS){const X=a.x+dx,Z=a.z+dz;if(!inXZ(X,Z))continue;const y2=floorAt(X,Z,Math.min(MAXY-2,a.y+2),a.k);if(y2!==null){a.x=X;a.z=Z;a.y=y2;a.fx=X;a.fy=y2;a.fz=Z;a.path=[];a.prog=1;return true}}
   return false}
- function penCheck(a){if(a.gone)return;const out=canLeave(a);
-  if(!out&&!a.pen){a.pen=true;a.leaving=false;onEvent('pen',a)}
+ function penCheck(a){if(a.gone||!farm(a))return;const out=canLeave(a);
+  if(!out&&!a.pen){a.pen=true;a.leaving=false;if(!a.fed)a.fed=now();onEvent('pen',a)}
   else if(out&&a.pen){a.pen=false;a.life=50+rand()*60;onEvent('free',a)}}
- function update(dt){dt=Math.min(dt,.1);
+ // pens: the floor each penned animal can reach. room for one animal per 6 floor squares, at least 2.
+ function scanRegions(){regions=[];const done=new Set();
+  for(const a of list){if(!a.pen||a.gone||!farm(a)||done.has(a))continue;const nodes=bfs(ni(a.x,a.y,a.z),a.k,400,null,4000),set=new Set(nodes);
+   const members=list.filter(b=>b.pen&&!b.gone&&farm(b)&&set.has(ni(b.x,b.y,b.z)));members.forEach(b=>done.add(b));
+   regions.push({nodes,set,members,cap:Math.max(2,Math.floor(nodes.length/6))})}}
+ function parents(R,k){return R.members.filter(b=>b.k===k&&adult(b)&&b.fed>0).sort((p,q)=>q.fed-p.fed)}
+ function birth(R,k,born,quiet){const P=parents(R,k)[0],free=R.nodes.filter(n=>!busy(nx_(n),ny_(n),nz_(n))&&stand(nx_(n),ny_(n),nz_(n),k));if(!free.length)return null;
+  free.sort((m,n)=>(Math.abs(nx_(m)-P.x)+Math.abs(nz_(m)-P.z))-(Math.abs(nx_(n)-P.x)+Math.abs(nz_(n)-P.z)));const n=free[Math.floor(rand()*Math.min(4,free.length))];
+  const b=add(k,nx_(n),ny_(n),nz_(n),true);b.born=born;b.fed=Math.max(P.fed,born);b.sc=quiet?1:0;R.members.push(b);if(!quiet)onEvent('baby',b);return b}
+ function catchUp(){const t=now(),el=since?t-since:0;let born=0;if(el<6e4)return;
+  for(const R of regions)for(let k=0;k<FARM;k++){const P=parents(R,k);if(P.length<2)continue;
+   const win=Math.min(el,Math.max(0,P[1].fed+TIMES.HUNGRY-since)),e=win/TIMES.BREED;let n=Math.floor(e)+(rand()<e%1?1:0);
+   n=Math.min(n,3,R.cap-R.members.length);for(let i=0;i<n;i++)if(birth(R,k,since+rand()*win,true))born++}
+  if(born)onEvent('babiesAway',born)}
+ function breedTick(){for(const R of regions){if(R.members.length>=R.cap)continue;for(let k=0;k<FARM;k++){const P=parents(R,k);if(P.length<2||now()-P[1].fed>TIMES.HUNGRY)continue;
+  if(rand()<20e3/TIMES.BREED){birth(R,k,now());return}}}}
+ // a hungry penned animal jumps its fence: find the nearest floor outside from which it can reach the island edge
+ function jumpOut(a){for(let r=2;r<=9;r++)for(let dx=-r;dx<=r;dx++)for(const dz of[r-Math.abs(dx),-(r-Math.abs(dx))]){const X=a.x+dx,Z=a.z+dz;if(!inXZ(X,Z))continue;
+   const Y=floorAt(X,Z,Math.min(MAXY-2,a.y+3),a.k);if(Y===null||busy(X,Y,Z,a)||!canLeaveFrom(ni(X,Y,Z),a.k))continue;
+   a.fx=a.x;a.fy=a.y;a.fz=a.z;a.x=X;a.y=Y;a.z=Z;a.prog=0;a.jump=Math.hypot(dx,dz);a.path=[];a.pen=false;a.leaving=true;a.stay=0;return true}
+  return false}
+ function swimUpdate(a,dt){const sp=ANIMALS[a.k].speed;
+  if(!okCol(Math.floor(a.px),Math.floor(a.pz),a.k)){const L=swimCols(a.k);let best=null,bd=9;for(const[x,z]of L){const d=Math.hypot(x+.5-a.px,z+.5-a.pz);if(d<bd){bd=d;best=[x,z]}}
+   if(!best){a.gone=true;return}a.px=best[0]+.5;a.pz=best[1]+.5;a.path=[]}
+  a.moving=false;
+  if(a.stay>0){a.dx=0;a.dz=0;return}
+  if(a.path.length){const[tx,tz]=a.path[a.path.length-1],dx=tx+.5-a.px,dz=tz+.5-a.pz,d=Math.hypot(dx,dz);
+   if(d<.08){a.path.pop()}else{const st=Math.min(d,sp*dt);a.px+=dx/d*st;a.pz+=dz/d*st;a.dx=dx;a.dz=dz;a.moving=true;a.phase+=dt*sp*6}}
+  else if((a.timer-=dt)<=0){a.timer=2+rand()*4;const L=swimCols(a.k).filter(([x,z])=>Math.abs(x-a.px)+Math.abs(z-a.pz)<16);if(L.length){const[x,z]=L[Math.floor(rand()*L.length)];const p=swimPath(a,x,z);if(p)a.path=p}}
+  if(a.k===6){a.dive-=dt;if(a.dive<=0){a.dive=9+rand()*10;a.rise=2.2;onEvent('fx',{type:'spout',a})}if(a.rise>0)a.rise=Math.max(0,a.rise-dt)}}
+ function update(dt){dt=Math.min(dt,.1);clock+=dt;swimOk=dirty?null:swimOk;
   for(let i=list.length-1;i>=0;i--){const a=list[i];
    if(a.gone){a.sc-=dt*2.5;if(a.sc<=0)list.splice(i,1);continue}
    if(a.sc<1)a.sc=Math.min(1,a.sc+dt*2.5);
    if(a.hop>0)a.hop=Math.max(0,a.hop-dt);if(a.stay>0)a.stay=Math.max(0,a.stay-dt);
-   if(!a.pen&&!a.leaving){a.life-=dt;if(a.life<=0&&a.stay<=0){a.leaving=true;a.path=[];a.timer=0}}
-   if(a.prog>=1&&!stand(a.x,a.y,a.z,a.k===1)&&!snap(a)){a.gone=true;onEvent('leave',a);continue}
-   const sp=ANIMALS[a.k].speed*(a.leaving?1.2:1);
-   if(a.prog<1){a.prog+=dt*sp*(a.fy!==a.y?.75:1);a.phase+=dt*sp*9;if(a.prog>=1){a.prog=1;a.fx=a.x;a.fy=a.y;a.fz=a.z}}
+   if(a.sw){swimUpdate(a,dt);continue}
+   if(farm(a)&&!a.pen&&!a.leaving){a.life-=dt;if(a.life<=0&&a.stay<=0){a.leaving=true;a.path=[];a.timer=0}}
+   if(hungry(a)&&(a.hintT-=dt)<=0){a.hintT=3.5+rand()*2;onEvent('fx',{type:'food',a})}
+   if(a.prog>=1&&!stand(a.x,a.y,a.z,a.k)&&!snap(a)){a.gone=true;onEvent('leave',a);continue}
+   const sp=ANIMALS[a.k].speed*(a.leaving?1.2:1)*(a.born&&!adult(a)?.8:1);
+   if(a.prog<1){a.prog+=dt*(a.jump?1.1:sp*(a.fy!==a.y?.75:1));a.phase+=dt*sp*9;if(a.prog>=1){a.prog=1;a.jump=0;a.fx=a.x;a.fy=a.y;a.fz=a.z}}
    if(a.prog>=1){
     if(a.path.length&&a.stay<=0){const n=a.path[a.path.length-1],X=nx_(n),Y=ny_(n),Z=nz_(n);
-     if(nbrs(ni(a.x,a.y,a.z),a.k===1,NB).includes(n)&&!busy(X,Y,Z,a)){a.path.pop();a.fx=a.x;a.fy=a.y;a.fz=a.z;a.x=X;a.y=Y;a.z=Z;a.prog=0}
+     if(nbrs(ni(a.x,a.y,a.z),a.k,NB).includes(n)&&!busy(X,Y,Z,a)){a.path.pop();a.fx=a.x;a.fy=a.y;a.fz=a.z;a.x=X;a.y=Y;a.z=Z;a.prog=0}
      else{a.path=[];a.timer=.6+rand()}}
     else{a.timer-=dt;if(a.act==='graze'&&rand()<dt*1.5)onEvent('fx',{type:'grass',a});if(a.act==='splash'&&rand()<dt*2)onEvent('fx',{type:'splash',a});if(a.act==='sparkle'&&rand()<dt*3)onEvent('fx',{type:'sparkle',a});if(a.timer<=0)decide(a)}}
    if(a.k===3&&a.prog<1&&rand()<dt*2)onEvent('fx',{type:'sparkle',a});
   }
-  if(dirty){dirty=false;list.forEach(penCheck)}
-  else if((checkT-=dt)<=0&&list.length){checkT=.4;penCheck(list[checkI++%list.length])}
-  if((spawnT-=dt)<=0){spawnT=16+rand()*20;if(wild()<4&&list.filter(a=>!a.gone).length<18)spawnEdge()}
+  if(dirty){dirty=false;list.forEach(penCheck);scanRegions();
+   if(!caught){caught=true;catchUp();const S=list.filter(starving).sort((p,q)=>p.fed-q.fed);
+    if(S.length&&now()-lastEscape>TIMES.ESCAPE_GAP){escape={a:S[0],at:clock+TIMES.ESCAPE_WAIT};onEvent('hungry',S.length)}else if(list.some(hungry))onEvent('hungry',0)}}
+  else if((checkT-=dt)<=0&&list.length){checkT=.4;const a=list[checkI++%list.length];if(farm(a)&&!a.sw){const was=a.pen;penCheck(a);if(was!==a.pen)scanRegions()}}
+  if((breedT-=dt)<=0){breedT=20;scanRegions();breedTick()}
+  if(escape&&clock>=escape.at){const a=escape.a;escape=null;if(!a.gone&&starving(a)&&jumpOut(a)){scanRegions();onEvent('escape',a)}}
+  if((spawnT-=dt)<=0){spawnT=16+rand()*20;if(wild()<4&&list.filter(a=>farm(a)&&!a.gone).length<18)spawnEdge();
+   if(list.filter(a=>a.k===4&&!a.gone).length<5)spawnPenguin();for(const k of[5,6])if(list.filter(a=>a.k===k&&!a.gone).length<(k===5?4:2))spawnSwimmer(k)}
  }
- // where to draw an animal right now: feet position, heading, and pose numbers
- function pose(a){const t=a.prog,x=a.fx+(a.x-a.fx)*t,z=a.fz+(a.z-a.fz)*t,wet=(X,Y,Z)=>cell(X,Y,Z)===WATER?.42:0;
-  let y=a.fy+(a.y-a.fy)*t+wet(a.fx,a.fy,a.fz)*(1-t)+wet(a.x,a.y,a.z)*t;if(a.fy!==a.y)y+=Math.sin(t*Math.PI)*.35;
-  if(a.hop>0)y+=Math.sin(a.hop/.45*Math.PI)*.35;return{x:x+.5,y,z:z+.5,moving:t<1,dx:a.x-a.fx,dz:a.z-a.fz}}
- return{list,update,pose,changed(){dirty=true},
-  tap(a){a.stay=25;a.hop=.45;a.path=[];a.act='';a.timer=.3;if(!a.pen){a.leaving=false;a.life=Math.max(a.life,40)}onEvent('fx',{type:'heart',a})},
-  occupied:(x,y,z)=>list.some(a=>!a.gone&&(a.x===x&&a.y===y&&a.z===z||a.prog<1&&a.fx===x&&a.fy===y&&a.fz===z)),
-  save:()=>list.filter(a=>a.pen&&!a.gone).slice(0,24).map(a=>[a.k,a.x,a.y,a.z]),
-  _stand:stand,_bfs:bfs,_spawnEdge:spawnEdge,_ni:ni}
+ // where to draw an animal right now: feet position, heading, pose numbers and how grown it is (0 newborn, 1 adult)
+ function pose(a){const g=growth(a);
+  if(a.sw){const base=a.k===6?-1.05:-.78,bob=a.k===6?.06*Math.sin(clock*.5+a.id)+(a.rise>0?.2*Math.sin(Math.min(1,a.rise/2.2)*Math.PI):0):.05*Math.sin(clock*1.3+a.id);
+   return{x:a.px,y:base+bob,z:a.pz,moving:a.moving,dx:a.dx||0,dz:a.dz||0,g:1}}
+  const t=a.prog,x=a.fx+(a.x-a.fx)*t,z=a.fz+(a.z-a.fz)*t,wet=(X,Y,Z)=>cell(X,Y,Z)===WATER?.42:0;
+  let y=a.fy+(a.y-a.fy)*t+wet(a.fx,a.fy,a.fz)*(1-t)+wet(a.x,a.y,a.z)*t;if(a.jump)y+=Math.sin(t*Math.PI)*(1.4+a.jump*.15);else if(a.fy!==a.y)y+=Math.sin(t*Math.PI)*.35;
+  if(a.hop>0)y+=Math.sin(a.hop/.45*Math.PI)*.35;return{x:x+.5,y,z:z+.5,moving:t<1,dx:a.x-a.fx,dz:a.z-a.fz,g}}
+ return{list,update,pose,growth,hungry,changed(){dirty=true},
+  tap(a){a.stay=a.sw?6:25;a.hop=a.sw?0:.45;a.path=[];a.act='';a.timer=.3;if(farm(a)&&!a.pen){a.leaving=false;a.life=Math.max(a.life,40)}if(a.k===6){a.rise=2.2;onEvent('fx',{type:'spout',a})}onEvent('fx',{type:'heart',a})},
+  // feed penned animals that have not eaten in 12 hours, hungriest first. returns how many ate and how many wanted to.
+  feed(avail){const t=now(),want=list.filter(a=>farm(a)&&a.pen&&!a.gone&&t-a.fed>TIMES.FULL).sort((p,q)=>p.fed-q.fed),n=Math.max(0,Math.min(avail,want.length));
+   for(const a of want.slice(0,n)){a.fed=t;a.hop=.45;onEvent('fx',{type:'food',a});onEvent('fx',{type:'heart',a})}if(escape&&escape.a.fed===t)escape=null;return{fed:n,want:want.length}},
+  occupied:(x,y,z)=>list.some(a=>!a.gone&&!a.sw&&(a.x===x&&a.y===y&&a.z===z||a.prog<1&&a.fx===x&&a.fy===y&&a.fz===z)),
+  pens:()=>list.filter(a=>farm(a)&&a.pen&&!a.gone).length,
+  save:()=>list.filter(a=>farm(a)&&a.pen&&!a.gone).slice(0,40).map(a=>[a.k,a.x,a.y,a.z,Math.round(a.born),Math.round(a.fed)]),
+  _stand:stand,_bfs:bfs,_spawnEdge:spawnEdge,_ni:ni,_regions:()=>regions,_escape:()=>escape}
 }

@@ -173,6 +173,7 @@ h1,h2,h3{font-family:"Chakra Petch",Rubik,sans-serif;line-height:1.05;margin:0;f
 .chip{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:2px 9px;font-weight:600;font-size:15px}
 .chip.f{border-color:var(--gold);color:var(--gold)}.chip.w{border-color:var(--tricky);color:#ff9aac}
 .reward{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.reward.four{grid-template-columns:repeat(4,minmax(0,1fr))}
 .record{display:inline-block;background:var(--gold);color:#1a1200;font-weight:700;border-radius:6px;padding:2px 10px;font-family:"Chakra Petch",sans-serif;margin-top:6px}
 /* den */
 .grid-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
@@ -333,6 +334,8 @@ html.building,html.building body{overflow:hidden;height:100%}
 .btoast.on{opacity:1}
 .bfoot{padding:8px max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));background:rgba(12,10,34,.88);border-top:2px solid var(--line);display:grid;gap:8px}
 .btools{display:grid;grid-template-columns:1fr 1fr auto auto;gap:8px}
+.btools:has(#bFeed:not([hidden])){grid-template-columns:1fr 1fr auto auto auto}
+#bFeed{border-color:#ffd23f}
 .btools .btn{min-height:46px;padding:6px 10px;font-size:16px}
 .btools .btn.sel{border-color:var(--cyan);background:linear-gradient(135deg,#1fb8e0,#3d5bff);color:#fff}
 .btools .btn.sel.rm{border-color:#ff8aa0;background:linear-gradient(135deg,#ff4d6d,#b0244a)}
@@ -430,8 +433,9 @@ html.building,html.building body{overflow:hidden;height:100%}
       <div class="score" id="rScore" style="font-size:40px"></div>
       <div id="rRecord"></div>
       <p id="rLine" class="muted" style="margin:6px 0 0"></p>
-      <div class="reward">
+      <div class="reward" id="rReward">
         <div class="stat"><b id="rBlocks">0</b><span>blocks</span></div>
+        <div class="stat" id="rFeedS" hidden><b id="rFeed">0</b><span>animal feed</span></div>
         <div class="stat"><b id="rFast">0</b><span>speed bonus</span></div>
         <div class="stat"><b id="rCombo">0</b><span>best combo</span></div>
       </div>
@@ -529,6 +533,7 @@ html.building,html.building body{overflow:hidden;height:100%}
       <button class="btn rm" id="bRemove" aria-pressed="false">Remove</button>
       <button class="btn" id="bUndo" aria-label="Undo">Undo</button>
       <button class="btn" id="bHome" aria-label="Center the view">Center</button>
+      <button class="btn" id="bFeed" hidden>Feed <span id="bFeedN">0</span></button>
     </div>
     <div class="hname" id="bTypeName"></div>
     <div class="hotbar" id="bHot"></div>
@@ -593,12 +598,13 @@ function rankSvg(c){return`<svg viewBox="0 0 32 32" aria-hidden="true"><path d="
 // every coordinate letter shifts up 8. v2 strings start with WHDR. Penned animals are saved as [kind,x,y,z].
 const WAL='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_',WHDR='.v2.';
 function wUp(d){if(!d||d.startsWith(WHDR))return d||'';let s=WHDR;for(let i=0;i+3<d.length;i+=4){const a=WAL.indexOf(d[i]),b=WAL.indexOf(d[i+1]),c=WAL.indexOf(d[i+2]),t=WAL.indexOf(d[i+3]);if(a<0||b<0||c<0||t<0||a>31||c>31)continue;s+=WAL[a+8]+WAL[b+8]+WAL[c+8]+WAL[t]}return s}
-function wPens(a){return Array.isArray(a)?a.filter(p=>Array.isArray(p)&&p.length===4&&p.every(Number.isInteger)&&p[0]>=0&&p[0]<4).slice(0,24):[]}
-function fresh(){return{v:3,name:'',facts:{},blocks:0,earned:0,worlds:[],types:[...START_TYPES],rounds:0,kittens:{mochi:{xp:0}},active:'mochi',eggs:0,built:[],unlocked:4,pts:0,bestQuest:0,bestBlitz:0,streak:{days:0,last:''},flDays:[],settings:{sound:true,music:true,read:false,fast:3,focus:[]},history:[],updatedAt:0}}
+// [kind,x,y,z,born,fed]: born is 0 for an animal that was grown when penned; times are ms. Older saves have only the first 4.
+function wPens(a){return Array.isArray(a)?a.filter(p=>Array.isArray(p)&&p.length>=4&&p.length<=6&&p.every(Number.isFinite)&&Number.isInteger(p[0])&&p[0]>=0&&p[0]<4).map(p=>p.map(Math.round)).slice(0,40):[]}
+function fresh(){return{v:3,name:'',facts:{},blocks:0,earned:0,feed:0,worlds:[],types:[...START_TYPES],rounds:0,kittens:{mochi:{xp:0}},active:'mochi',eggs:0,built:[],unlocked:4,pts:0,bestQuest:0,bestBlitz:0,streak:{days:0,last:''},flDays:[],settings:{sound:true,music:true,read:false,fast:3,focus:[]},history:[],updatedAt:0}}
 function migrate(o){const f=fresh();if(!o||typeof o!=='object'||!o.facts)return f;const s={...f,...o,streak:{...f.streak,...(o.streak||{})},settings:{...f.settings,...(o.settings||{})}};
   // v3: blocks now build 3D worlds. Unspent blocks carry over as-is; island buildings stay on the island.
-  s.blocks=Math.max(0,Math.floor(+s.blocks||0));
-  s.worlds=Array.isArray(s.worlds)?s.worlds.filter(w=>w&&typeof w.d==='string'&&w.d.length%4===0).slice(0,MAX_WORLDS).map(w=>({id:String(w.id||Math.random().toString(36).slice(2,9)),name:String(w.name||'World').slice(0,24),c:+w.c||0,u:+w.u||0,d:wUp(w.d),a:wPens(w.a)})):[];
+  s.blocks=Math.max(0,Math.floor(+s.blocks||0));s.feed=Math.max(0,Math.floor(+s.feed||0));
+  s.worlds=Array.isArray(s.worlds)?s.worlds.filter(w=>w&&typeof w.d==='string'&&w.d.length%4===0).slice(0,MAX_WORLDS).map(w=>({id:String(w.id||Math.random().toString(36).slice(2,9)),name:String(w.name||'World').slice(0,24),c:+w.c||0,u:+w.u||0,d:wUp(w.d),a:wPens(w.a),at:+w.at||0,esc:+w.esc||0})):[];
   s.flDays=Array.isArray(s.flDays)?[...new Set(s.flDays.filter(d=>typeof d==='string'))].slice(-10):[];
   s.types=[...new Set([...START_TYPES,...(Array.isArray(s.types)?s.types.filter(t=>Number.isInteger(t)&&t>=0&&t<BTYPES.length):[])])].sort((a,b)=>a-b);
   addTrendData(s,o);
@@ -941,6 +947,8 @@ function finish(){
   const k=S.active;S.kittens[k]=S.kittens[k]||{xp:0};const lvBefore=level(S.kittens[k].xp),xpGain=r.firstOk*2+r.fast;S.kittens[k].xp+=xpGain;const lvAfter=level(S.kittens[k].xp);
   const rankBefore=rankOf(S.pts).t;S.pts+=r.score;const rankAfter=rankOf(S.pts);
   S.blocks+=r.blocks;S.earned+=r.blocks;S.rounds++;S.eggs++;
+  // animal feed: once any world has a penned animal, every first-try right answer earns 1 feed
+  const feedGain=S.worlds.some(w=>wAnimals(w)>0)?r.firstOk:0;S.feed+=feedGain;
   let rec=false;if(blitz){if(r.firstOk>S.bestBlitz){rec=S.bestBlitz>0||r.firstOk>0;S.bestBlitz=r.firstOk}}else if(r.score>S.bestQuest){rec=S.bestQuest>0;S.bestQuest=r.score}
   const newDay=bumpStreak();
   S.history=[...S.history,{t:Date.now(),mode:r.mode,n:r.first,ok:r.firstOk,fast:r.fast,score:r.score,avg:r.ms.length?Math.round(r.ms.reduce((s,x)=>s+x,0)/r.ms.length):0,dur:Math.round((Date.now()-r.start)/1000)}].slice(-60);
@@ -952,7 +960,7 @@ function finish(){
   $('#rScore').textContent=blitz?`${r.firstOk} right in 60s`:`${fmt(r.score)} pts`;
   $('#rRecord').innerHTML=rec?'<span class="record">NEW RECORD</span>':'';
   $('#rLine').textContent=blitz?`Blitz record: ${S.bestBlitz}. ${r.firstOk>=S.bestBlitz?'You set the bar.':`${S.bestBlitz-r.firstOk} more to tie it.`}`:stars===3?'Flawless. That was elite.':stars===2?'Strong round. Faster answers mean bigger scores.':'Every round levels up your brain. Run it back.';
-  $('#rBlocks').textContent='+'+r.blocks;$('#rFast').textContent=r.fast;$('#rCombo').textContent=r.best;
+  $('#rBlocks').textContent='+'+r.blocks;$('#rFeed').textContent='+'+feedGain;$('#rFeedS').hidden=!feedGain;$('#rReward').classList.toggle('four',feedGain>0);$('#rFast').textContent=r.fast;$('#rCombo').textContent=r.best;
   rankInto('#rRankIcon','#rRank','#rRankBar','#rRankNext',S.pts);
   const kk=buddy();$('#rKitten').innerHTML=`<img src="${kittenImg(kk,lvAfter)}" alt="" style="width:72px;image-rendering:pixelated" class="${buddyGlow()}"><span>${esc(kk.name)} +${xpGain} XP${lvAfter>lvBefore?`, now level ${lvAfter}`:''}${newDay&&S.streak.days>1?` · ${S.streak.days} day streak`:''}</span>`;
   const chip=(q,c)=>`<span class="chip ${c}">${q.a} × ${q.b} = ${q.a*q.b}</span>`;
@@ -989,7 +997,7 @@ function showDen(){
 /* ---------- block worlds ---------- */
 let BL=null,BLP=null;
 // MODV: bump when blocks.js or builder.js change, so phones fetch the new pair instead of an old cached one
-const MODV='w2';
+const MODV='w3';
 function loadBlocks(){return BLP=BLP||import(`./blocks.js?v=${MODV}`).then(m=>BL=m).catch(e=>{BLP=null;throw e})}
 loadBlocks().catch(()=>{});
 const BLOCK_ICON='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="1" y="1" width="14" height="14" fill="#4a3326" stroke="#2fe6ff" stroke-width="1.5"/><rect x="1" y="1" width="14" height="5" fill="#2fae6a"/></svg>');
@@ -1014,7 +1022,7 @@ function fmtWhen(t){if(!t)return'';const d=new Date(t);return d.toLocaleDateStri
 function showIsland(){
   show('island');checkTypes();
   const placed=S.worlds.reduce((n,w)=>n+wCount(w),0);
-  $('#wLine').textContent=`You have ${fmt(S.blocks)} block${S.blocks===1?'':'s'} to build with${placed?`, and ${fmt(placed)} placed in your worlds`:''}. Every right answer earns blocks, and fast answers earn extra. Take a block out of a world, or delete a world, and those blocks come back to you.`;
+  $('#wLine').textContent=`You have ${fmt(S.blocks)} block${S.blocks===1?'':'s'} to build with${placed?`, and ${fmt(placed)} placed in your worlds`:''}${S.worlds.some(w=>wAnimals(w)>0)?`, plus ${fmt(S.feed)} animal feed`:''}. Every right answer earns blocks, and fast answers earn extra. Take a block out of a world, or delete a world, and those blocks come back to you.`;
   const th=thumbs();let cards='';
   for(let i=0;i<MAX_WORLDS;i++){const w=S.worlds[i];
     cards+=w?`<div class="wcard"><div class="thumb">${th[w.id]?`<img src="${th[w.id]}" alt="">`:`<img src="${BLOCK_ICON}" alt="" style="width:48px;height:48px;image-rendering:pixelated">`}</div><h3>${esc(w.name)}</h3><div class="small muted">${fmt(wCount(w))} block${wCount(w)===1?'':'s'}${wAnimals(w)?` · ${wAnimals(w)} animal${wAnimals(w)===1?'':'s'}`:''}${w.u?` · last built ${fmtWhen(w.u)}`:''}</div><div class="row"><button class="btn cyan" data-wopen="${w.id}">Continue</button><button class="btn small danger" data-wdel="${w.id}">Delete</button></div></div>`
@@ -1031,20 +1039,21 @@ function delWorld(id){const w=S.worlds.find(x=>x.id===id);if(!w)return;const n=w
   modal(`Delete ${w.name}?`,`<p>${n?`Its ${fmt(n)} block${n===1?'':'s'} come back to you to use again.`:'It has no blocks in it yet.'} The world itself cannot be brought back.</p>`,[{t:'Keep it',c:'pink'},{t:'Delete',f:()=>{S.blocks+=n;S.worlds=S.worlds.filter(x=>x.id!==id);setThumb(id,null);save();sfx('remove');showIsland()}}])}
 let B=null,BW=null,bSaveT=0,bType=0,bToastT=0,bHelpT=0;
 function bToast(t){const e=$('#bToast');e.textContent=t;e.classList.add('on');clearTimeout(bToastT);bToastT=setTimeout(()=>e.classList.remove('on'),2200)}
-function bBank(){$('#bBank').textContent=fmt(S.blocks);$('#bUndo').disabled=!B||!B.canUndo()}
+function bBank(){$('#bBank').textContent=fmt(S.blocks);$('#bUndo').disabled=!B||!B.canUndo();$('#bFeed').hidden=!B||!B.pens();$('#bFeedN').textContent=fmt(S.feed)}
 function bHot(){const ts=S.types.filter(t=>t<BTYPES.length);if(!ts.includes(bType))bType=ts[0]??0;const locked=BTYPES.length-ts.length;
   $('#bHot').innerHTML=ts.map(t=>`<button class="hslot ${t===bType?'sel':''} ${BTYPES[t].top?'nova':BTYPES[t].special?'spec':''}" data-btype="${t}" aria-label="${esc(BTYPES[t].name)}"><img src="${swatchOf(t)}" alt=""></button>`).join('')+(locked?`<button class="hslot more" data-bmore="1">${locked} more to unlock</button>`:'');
   $('#bTypeName').textContent=BTYPES[bType].name;B&&B.setType(bType)}
 function bTool(t){B&&B.setTool(t);$('#bPlace').classList.toggle('sel',t==='place');$('#bRemove').classList.toggle('sel',t==='remove');$('#bPlace').setAttribute('aria-pressed',t==='place');$('#bRemove').setAttribute('aria-pressed',t==='remove')}
-function bFlush(){clearTimeout(bSaveT);bSaveT=0;if(B&&BW)BW.a=B.animals();save()}
+function bFlush(){clearTimeout(bSaveT);bSaveT=0;if(B&&BW){BW.a=B.animals();BW.at=Date.now()}save()}
 async function openWorld(id){
   const w=S.worlds.find(x=>x.id===id);if(!w)return;
   let mod;try{await loadBlocks();mod=await import(`./builder.js?v=${MODV}`)}catch(e){modal('The builder did not load','<p>Connect to the internet once so the builder can download, then it works offline.</p>',[{t:'OK'}]);return}
   BW=w;sfx('tap');musicOff();
   $('#builder').classList.add('on');document.documentElement.classList.add('building');
   $('#bName').textContent=w.name;const help=$('#bHelp');help.style.opacity=1;clearTimeout(bHelpT);bHelpT=setTimeout(()=>help.style.opacity=0,7000);
-  try{B=mod.createBuilder($('#bView'),{blocks:w.d,animals:w.a||[],
-    onAnimals:a=>{if(!BW)return;BW.a=a;clearTimeout(bSaveT);bSaveT=setTimeout(bFlush,700)},
+  try{B=mod.createBuilder($('#bView'),{blocks:w.d,animals:w.a||[],since:w.at||0,lastEscape:w.esc||0,
+    onAnimals:a=>{if(!BW)return;BW.a=a;bBank();clearTimeout(bSaveT);bSaveT=setTimeout(bFlush,700)},
+    onEscape:()=>{if(BW)BW.esc=Date.now()},
     onPlace:()=>{if(S.blocks<=0)return false;S.blocks--;bBank();refreshTop();help.style.opacity=0;return true},
     onRemove:()=>{S.blocks++;bBank();refreshTop()},
     onChange:d=>{if(!BW)return;BW.d=d;BW.u=Date.now();bBank();clearTimeout(bSaveT);bSaveT=setTimeout(bFlush,700)},
@@ -1053,7 +1062,7 @@ async function openWorld(id){
   bTool('place');bHot();bBank();
 }
 function closeWorld(silent){
-  if(B){if(BW){const t=B.snapshot();if(t)setThumb(BW.id,t);BW.a=B.animals()}B.dispose();B=null}
+  if(B){if(BW){const t=B.snapshot();if(t)setThumb(BW.id,t);BW.a=B.animals();BW.at=Date.now()}B.dispose();B=null}
   if(bSaveT||BW)bFlush();BW=null;
   $('#builder').classList.remove('on');document.documentElement.classList.remove('building');
   if(!silent)showIsland();
@@ -1063,6 +1072,9 @@ $('#bPlace').onclick=()=>{bTool('place');sfx('tap')};
 $('#bRemove').onclick=()=>{bTool('remove');sfx('tap')};
 $('#bUndo').onclick=()=>{if(B&&!B.undo())bToast('Nothing to undo.');bBank()};
 $('#bHome').onclick=()=>{B&&B.recenter();sfx('tap')};
+$('#bFeed').onclick=()=>{if(!B)return;if(S.feed<=0){bToast('No feed yet. Right answers in math rounds earn animal feed.');return}
+  const r=B.feed(S.feed);S.feed-=r.fed;bBank();
+  bToast(!r.want?'Everyone is full right now.':`Fed ${r.fed} animal${r.fed===1?'':'s'}.${r.want>r.fed?' Earn more feed to fill up the rest.':''}`)};
 $('#bName').onclick=()=>{if(!BW)return;const w=BW;modal('Name this world',`<div class="field"><input type="text" id="wNameIn" maxlength="24" autocomplete="off" value="${esc(w.name)}" aria-label="World name"></div>`,[{t:'Save',c:'pink',f:()=>{const v=($('#wNameIn')?.value||'').trim().slice(0,24);if(v){w.name=v;$('#bName').textContent=v;save()}}},{t:'Cancel'}]);setTimeout(()=>$('#wNameIn')?.select(),50)};
 $('#bHot').addEventListener('click',e=>{const t=e.target.closest('[data-btype],[data-bmore]');if(!t)return;
   if(t.dataset.bmore){const nx=BTYPES.map((b,i)=>({b,i})).filter(x=>!S.types.includes(x.i)).map(x=>{const n=needInfo(x.b.need);return{name:x.b.name,txt:n.txt,pc:n.bar??Math.min(1,n.have/n.v)}}).sort((a,b)=>b.pc-a.pc).slice(0,3);
