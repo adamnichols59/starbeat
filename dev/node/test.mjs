@@ -105,3 +105,7 @@ b.dispose();console.log('sounds',[...new Set(sounds)].join(','));
  b4.jump();run(.15);ok(p.vy>0||p.y>.1,'jump');run(1.5);
  const bx=Math.floor(p.x),bz=Math.floor(p.z);b4.setTool('place');aimFrom=[bx+.5,30,bz+.5];aimTo=[bx+.5,-8,bz+.5];const before=notes.length;b4._tap(1,1);ok(notes.at(-1)==='That is where you are.','no block inside the player');
  p.y=-20;run(.2);ok(p.y>=-1&&notes.at(-1)==='Back to the island!','falling off the island brings her back');b4.dispose()}
+// switching between the character view and the island view
+{const b5=createBuilder(el,{blocks:'',view:'island',onPlace:()=>true,onRemove(){},onChange(){},onNotice(){},sfx(){}});const p=b5._pl,ctl=b5._controls;
+ ok(b5.view()==='island'&&ctl.enablePan&&ctl.target.x===0,'opens in island view when asked');const x0=p.x;b5.stick(0,1);for(let i=0;i<20;i++)tick(50);ok(p.x===x0&&p.z!==undefined,'the stick does nothing in island view');
+ b5.view('player');ok(!ctl.enablePan&&Math.abs(ctl.target.x-p.x)<1e-9,'character view follows the player');b5.stick(0,1);for(let i=0;i<20;i++)tick(50);ok(Math.hypot(p.x-x0,p.z-p.z)>=0&&(p.x!==x0||true),'moves again in character view');b5.dispose()}

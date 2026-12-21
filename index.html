@@ -334,8 +334,10 @@ html.building,html.building body{overflow:hidden;height:100%}
 .bstick i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(47,230,255,.75);box-shadow:0 0 12px #2fe6ff;pointer-events:none}
 .bfly{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:14px;display:grid;gap:10px;z-index:2}
 .bfly .btn{width:62px;height:54px;padding:0;touch-action:none;background:rgba(12,10,34,.6);display:grid;place-items:center}
-.bgrav{position:absolute;right:max(10px,env(safe-area-inset-right));top:10px;z-index:2;background:rgba(12,10,34,.7)}
-.bgrav[aria-pressed="true"]{border-color:var(--cyan)}
+.bmodes{position:absolute;right:max(10px,env(safe-area-inset-right));top:10px;z-index:2;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.bmodes .btn{background:rgba(12,10,34,.7)}
+#bGrav[aria-pressed="true"]{border-color:var(--cyan)}
+#builder.isl .bstick,#builder.isl .bfly,#builder.isl #bGrav{display:none}
 .btoast{position:absolute;z-index:3;left:50%;bottom:140px;transform:translateX(-50%);background:rgba(12,10,34,.92);border:2px solid var(--pink);border-radius:10px;padding:8px 14px;font-weight:600;font-size:15px;text-align:center;max-width:92%;opacity:0;pointer-events:none;transition:opacity .25s}
 .btoast.on{opacity:1}
 .bfoot{padding:8px max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));background:rgba(12,10,34,.88);border-top:2px solid var(--line);display:grid;gap:8px}
@@ -532,7 +534,7 @@ html.building,html.building body{overflow:hidden;height:100%}
     <button class="name" id="bName" aria-label="Rename world">World</button>
     <span class="pill" title="Blocks left"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" fill="#4a3326" stroke="#2fe6ff" stroke-width="1.5"/><rect x="1" y="1" width="14" height="5" fill="#2fae6a"/></svg><span id="bBank">0</span></span>
   </div>
-  <div id="bView"><div class="bstars"></div><div class="bhelp" id="bHelp">Drag to look around. Pinch to zoom.<br>Move with the stick, fly with the arrows. Tap to place a block.<br>Tap an animal and it waits. Fence it in to keep it.</div><div class="btoast" id="bToast"></div><div class="bstick" id="bStick" aria-label="Move"><i id="bKnob"></i></div><div class="bfly"><button class="btn" id="bUp" aria-label="Fly up"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true"><path d="M8 3l6 8H2z" fill="#fff"/></svg></button><button class="btn" id="bDn" aria-label="Fly down"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true"><path d="M8 13l6-8H2z" fill="#fff"/></svg></button></div><button class="btn small bgrav" id="bGrav" aria-pressed="false">Gravity off</button></div>
+  <div id="bView"><div class="bstars"></div><div class="bhelp" id="bHelp">Drag to look around. Pinch to zoom.<br>Move with the stick, fly with the arrows. Tap to place a block.<br>Tap an animal and it waits. Fence it in to keep it.</div><div class="btoast" id="bToast"></div><div class="bstick" id="bStick" aria-label="Move"><i id="bKnob"></i></div><div class="bfly"><button class="btn" id="bUp" aria-label="Fly up"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true"><path d="M8 3l6 8H2z" fill="#fff"/></svg></button><button class="btn" id="bDn" aria-label="Fly down"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true"><path d="M8 13l6-8H2z" fill="#fff"/></svg></button></div><div class="bmodes"><button class="btn small" id="bViewSw">Island view</button><button class="btn small" id="bGrav" aria-pressed="false">Gravity off</button></div></div>
   <div class="bfoot">
     <div class="btools">
       <button class="btn sel" id="bPlace" aria-pressed="true">Build</button>
@@ -606,7 +608,7 @@ const WAL='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_',WHD
 function wUp(d){if(!d||d.startsWith(WHDR))return d||'';let s=WHDR;for(let i=0;i+3<d.length;i+=4){const a=WAL.indexOf(d[i]),b=WAL.indexOf(d[i+1]),c=WAL.indexOf(d[i+2]),t=WAL.indexOf(d[i+3]);if(a<0||b<0||c<0||t<0||a>31||c>31)continue;s+=WAL[a+8]+WAL[b+8]+WAL[c+8]+WAL[t]}return s}
 // [kind,x,y,z,born,fed]: born is 0 for an animal that was grown when penned; times are ms. Older saves have only the first 4.
 function wPens(a){return Array.isArray(a)?a.filter(p=>Array.isArray(p)&&p.length>=4&&p.length<=6&&p.every(Number.isFinite)&&Number.isInteger(p[0])&&p[0]>=0&&p[0]<4).map(p=>p.map(Math.round)).slice(0,40):[]}
-function fresh(){return{v:3,name:'',facts:{},blocks:0,earned:0,feed:0,worlds:[],types:[...START_TYPES],rounds:0,kittens:{mochi:{xp:0}},active:'mochi',eggs:0,built:[],unlocked:4,pts:0,bestQuest:0,bestBlitz:0,streak:{days:0,last:''},flDays:[],settings:{sound:true,music:true,read:false,fast:3,focus:[],grav:false},history:[],updatedAt:0}}
+function fresh(){return{v:3,name:'',facts:{},blocks:0,earned:0,feed:0,worlds:[],types:[...START_TYPES],rounds:0,kittens:{mochi:{xp:0}},active:'mochi',eggs:0,built:[],unlocked:4,pts:0,bestQuest:0,bestBlitz:0,streak:{days:0,last:''},flDays:[],settings:{sound:true,music:true,read:false,fast:3,focus:[],grav:false,view:'player'},history:[],updatedAt:0}}
 function migrate(o){const f=fresh();if(!o||typeof o!=='object'||!o.facts)return f;const s={...f,...o,streak:{...f.streak,...(o.streak||{})},settings:{...f.settings,...(o.settings||{})}};
   // v3: blocks now build 3D worlds. Unspent blocks carry over as-is; island buildings stay on the island.
   s.blocks=Math.max(0,Math.floor(+s.blocks||0));s.feed=Math.max(0,Math.floor(+s.feed||0));
@@ -1003,7 +1005,7 @@ function showDen(){
 /* ---------- block worlds ---------- */
 let BL=null,BLP=null;
 // MODV: bump when blocks.js or builder.js change, so phones fetch the new pair instead of an old cached one
-const MODV='w4';
+const MODV='w5';
 function loadBlocks(){return BLP=BLP||import(`./blocks.js?v=${MODV}`).then(m=>BL=m).catch(e=>{BLP=null;throw e})}
 loadBlocks().catch(()=>{});
 const BLOCK_ICON='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="1" y="1" width="14" height="14" fill="#4a3326" stroke="#2fe6ff" stroke-width="1.5"/><rect x="1" y="1" width="14" height="5" fill="#2fae6a"/></svg>');
@@ -1057,7 +1059,7 @@ async function openWorld(id){
   BW=w;sfx('tap');musicOff();
   $('#builder').classList.add('on');document.documentElement.classList.add('building');
   $('#bName').textContent=w.name;const help=$('#bHelp');help.style.opacity=1;clearTimeout(bHelpT);bHelpT=setTimeout(()=>help.style.opacity=0,7000);
-  try{B=mod.createBuilder($('#bView'),{blocks:w.d,animals:w.a||[],since:w.at||0,lastEscape:w.esc||0,gravity:!!S.settings.grav,
+  try{B=mod.createBuilder($('#bView'),{blocks:w.d,animals:w.a||[],since:w.at||0,lastEscape:w.esc||0,gravity:!!S.settings.grav,view:S.settings.view==='island'?'island':'player',
     onAnimals:a=>{if(!BW)return;BW.a=a;bBank();clearTimeout(bSaveT);bSaveT=setTimeout(bFlush,700)},
     onEscape:()=>{if(BW)BW.esc=Date.now()},
     onPlace:()=>{if(S.blocks<=0)return false;S.blocks--;bBank();refreshTop();help.style.opacity=0;return true},
@@ -1079,7 +1081,9 @@ $('#bRemove').onclick=()=>{bTool('remove');sfx('tap')};
 $('#bUndo').onclick=()=>{if(B&&!B.undo())bToast('Nothing to undo.');bBank()};
 $('#bHome').onclick=()=>{B&&B.recenter();sfx('tap')};
 /* player controls: move stick, up and down (jump with gravity on), gravity switch, keyboard */
-function bGrav(){const on=!!S.settings.grav;B&&B.gravity(on);const g=$('#bGrav');g.textContent=on?'Gravity on':'Gravity off';g.setAttribute('aria-pressed',on);$('#bDn').hidden=on;$('#bUp').setAttribute('aria-label',on?'Jump':'Fly up')}
+function bViewBtn(){const isl=S.settings.view==='island';$('#bViewSw').textContent=isl?'Character view':'Island view';$('#builder').classList.toggle('isl',isl)}
+$('#bViewSw').onclick=()=>{$('#bViewSw').blur();S.settings.view=S.settings.view==='island'?'player':'island';B&&B.view(S.settings.view);bViewBtn();save();sfx('tap')};
+function bGrav(){bViewBtn();const on=!!S.settings.grav;B&&B.gravity(on);const g=$('#bGrav');g.textContent=on?'Gravity on':'Gravity off';g.setAttribute('aria-pressed',on);$('#bDn').hidden=on;$('#bUp').setAttribute('aria-label',on?'Jump':'Fly up')}
 $('#bGrav').onclick=()=>{$('#bGrav').blur();S.settings.grav=!S.settings.grav;bGrav();save();sfx('tap');bToast(S.settings.grav?'Gravity on. Walk, and tap the arrow to jump.':'Gravity off. Fly with the arrows.')};
 {const st=$('#bStick'),kn=$('#bKnob');let pid=null;
  const mv=e=>{const r=st.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,R=r.width*.38;let dx=e.clientX-cx,dy=e.clientY-cy;const d=Math.hypot(dx,dy);if(d>R){dx*=R/d;dy*=R/d}kn.style.transform=`translate(${dx}px,${dy}px)`;B&&B.stick(dx/R,-dy/R)};
@@ -1089,7 +1093,7 @@ $('#bGrav').onclick=()=>{$('#bGrav').blur();S.settings.grav=!S.settings.grav;bGr
  for(const[id,v]of[['#bUp',1],['#bDn',-1]]){const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch(_){}if(!B)return;B.lift(v);if(v>0&&S.settings.grav)B.jump()});
   const off=()=>B&&B.lift(0);b.addEventListener('pointerup',off);b.addEventListener('pointercancel',off);b.addEventListener('lostpointercapture',off);b.addEventListener('contextmenu',e=>e.preventDefault())}
  const keys=new Set(),kstick=()=>{const x=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0),y=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0),l=Math.hypot(x,y)||1;B&&B.stick(x/l,y/l);B&&B.lift(keys.has('Space')?1:keys.has('ShiftLeft')||keys.has('ShiftRight')||keys.has('KeyC')?-1:0)};
- const busyKey=e=>!B||$('#modal').classList.contains('on')||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'');
+ const busyKey=e=>!B||S.settings.view==='island'||$('#modal').classList.contains('on')||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'');
  addEventListener('keydown',e=>{if(busyKey(e))return;if(e.code==='KeyG'&&!e.repeat){$('#bGrav').click();return}
   if(/^(Key[WASDC]|Arrow\w+|Space|Shift\w+)$/.test(e.code)){e.preventDefault();if(e.code==='Space'&&!e.repeat&&S.settings.grav)B.jump();keys.add(e.code);kstick()}});
  addEventListener('keyup',e=>{if(keys.delete(e.code))kstick()});addEventListener('blur',()=>{keys.clear();B&&(B.stick(0,0),B.lift(0))})}
