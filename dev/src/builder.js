@@ -3,16 +3,13 @@
 import {WebGLRenderer,Scene,PerspectiveCamera,BufferGeometry,BufferAttribute,Mesh,MeshBasicMaterial,CanvasTexture,NearestFilter,SRGBColorSpace,Raycaster,Vector2,Vector3,Box3,LineSegments,EdgesGeometry,BoxGeometry,LineBasicMaterial,DoubleSide} from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 
-import {HALF,MAXY,K,decode,encode,LOOKS,GROUND_LOOK,getAtlas,TS,ANIM} from './blocks.js';
-const inB=(x,y,z)=>x>=-HALF&&x<HALF&&z>=-HALF&&z<HALF&&y>=0&&y<MAXY;
+import {HALF,SIZE,MAXY,MINY,WATER,DUG,K,decode,encode,LOOKS,lookOf,groundAt,colKind,getAtlas,TS,ANIM,ANIMALS,animalParts,createHerd} from './blocks.js';
+const inB=(x,y,z)=>x>=-HALF&&x<HALF&&z>=-HALF&&z<HALF&&y>MINY&&y<MAXY;
+const NL=SIZE*SIZE,gi=(x,y,z)=>(x+HALF)+(z+HALF)*SIZE+(y-MINY)*NL;
 
-/* ---------- island ground (fixed, not counted) ---------- */
-function ground(x,y,z){
- if(y===-1)return x>=-HALF&&x<HALF&&z>=-HALF&&z<HALF?100:-1;
- if(y===-2)return x>=-HALF+1&&x<HALF-1&&z>=-HALF+1&&z<HALF-1?1:-1;
- if(y===-3)return x>=-HALF+3&&x<HALF-3&&z>=-HALF+3&&z<HALF-3?2:-1;
- return -1;
-}
+/* ---------- island ground ---------- */
+// fixed ground (from blocks.js groundAt) in a typed array, plus an overlay for digs and blocks placed below the surface
+const GROUND=(()=>{const g=new Int16Array(NL*-MINY);for(let y=MINY;y<0;y++)for(let x=-HALF;x<HALF;x++)for(let z=-HALF;z<HALF;z++)g[gi(x,y,z)]=groundAt(x,y,z);return g})();
 
 /* ---------- mesher ---------- */
 const FACES=[ // normal, 4 corners (ccw from outside), shade, tile slot (0 top,1 side,2 bottom)
@@ -23,8 +20,9 @@ const FACES=[ // normal, 4 corners (ccw from outside), shade, tile slot (0 top,1
  {n:[0,0,1],v:[[0,0,1],[1,0,1],[1,1,1],[0,1,1]],s:.62,slot:1},
  {n:[0,0,-1],v:[[1,0,0],[0,0,0],[0,1,0],[1,1,0]],s:.62,slot:1}];
 
-export function createBuilder(el,{blocks,onPlace,onRemove,onChange,onNotice,sfx}){
- const map=decode(blocks);
+export function createBuilder(el,{blocks,animals=[],onPlace,onRemove,onChange,onNotice,onAnimals=()=>{},sfx}){
+ const map=decode(blocks),U=new Int16Array(NL*-MINY).fill(-2);
+ for(const[k,t]of map){const[x,y,z]=k.split(',').map(Number);if(y<0)U[gi(x,y,z)]=t}
  let need=true,raf=0,alive=true;
  const renderer=new WebGLRenderer({antialias:false,alpha:true,preserveDrawingBuffer:true,powerPreference:'low-power'});
  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
@@ -46,22 +44,24 @@ export function createBuilder(el,{blocks,onPlace,onRemove,onChange,onNotice,sfx}
   const mesh=new Mesh(new BufferGeometry(),new MeshBasicMaterial({map:t,vertexColors:true}));scene.add(mesh);
   anims[L.anim]={ctx,tex:t,mesh,D:null}}
  let animOn=false,animT=0;
- const cell=(x,y,z)=>{if(y<0)return ground(x,y,z);const t=map.get(K(x,y,z));return t===undefined?-1:t};
+ const cell=(x,y,z)=>{if(y<0){if(y<MINY||x<-HALF||x>=HALF||z<-HALF||z>=HALF)return -1;const i=gi(x,y,z),u=U[i];return u===-2?GROUND[i]:u===DUG?-1:u}const t=map.get(K(x,y,z));return t===undefined?-1:t};
+ const natural=(x,y,z)=>{if(y<0&&y>=MINY&&x>=-HALF&&x<HALF&&z>=-HALF&&z<HALF){const i=gi(x,y,z);return U[i]===-2&&GROUND[i]>=0&&GROUND[i]!==WATER}return false};
+ let glows=[];
  function build(){
   const A={p:[],u:[],c:[],i:[]},B={p:[],u:[],c:[],i:[]};
   for(const n in anims)anims[n].D={p:[],u:[],c:[],i:[]};
-  const emit=(x,y,z,t)=>{const L=t===100?GROUND_LOOK:LOOKS[t]||LOOKS[0];
+  const emit=(x,y,z,t)=>{const L=lookOf(t),low=t===WATER&&cell(x,y+1,z)!==WATER?.15:0;
    for(const f of FACES){const nt=cell(x+f.n[0],y+f.n[1],z+f.n[2]);
-    if(nt>=0){const NL=LOOKS[nt]||LOOKS[0];if(!NL.see||nt===t)continue}
+    if(nt>=0){if(!lookOf(nt).see||nt===t)continue}
     const an=L.anim&&anims[L.anim],D=an?an.D:L.see?B:A,base=D.p.length/3,name=L.t[Math.min(f.slot,L.t.length-1)],[tx,ty]=ATLAS.pos[name];
     const u0=an?0:(tx+.02)/AW,u1=an?1:(tx+TS-.02)/AW,v0=an?0:1-(ty+TS-.02)/AH,v1=an?1:1-(ty+.02)/AH,s=L.glow?1:f.s;
     const uv=f.slot===1?[[u0,v0],[u1,v0],[u1,v1],[u0,v1]]:[[u0,v0],[u1,v0],[u1,v1],[u0,v1]];
-    f.v.forEach((v,j)=>{D.p.push(x+v[0],y+v[1],z+v[2]);D.u.push(...uv[j]);D.c.push(s,s,s)});
+    f.v.forEach((v,j)=>{D.p.push(x+v[0],y+v[1]-(v[1]&&low),z+v[2]);D.u.push(...uv[j]);D.c.push(s,s,s)});
     D.i.push(base,base+1,base+2,base,base+2,base+3)}};
-  for(let y=-3;y<0;y++)for(let x=-HALF;x<HALF;x++)for(let z=-HALF;z<HALF;z++){const t=ground(x,y,z);if(t>=0)emit(x,y,z,t)}
-  for(const[k,t]of map){const[x,y,z]=k.split(',').map(Number);emit(x,y,z,t)}
+  for(let y=MINY;y<0;y++)for(let x=-HALF;x<HALF;x++)for(let z=-HALF;z<HALF;z++){const t=cell(x,y,z);if(t>=0)emit(x,y,z,t)}
+  glows=[];for(const[k,t]of map){if(t===DUG)continue;const[x,y,z]=k.split(',').map(Number);if(LOOKS[t]&&LOOKS[t].glow)glows.push([x,y,z]);if(y>=0)emit(x,y,z,t)}
   const put=(mesh,D)=>{const g=new BufferGeometry();g.setAttribute('position',new BufferAttribute(new Float32Array(D.p),3));g.setAttribute('uv',new BufferAttribute(new Float32Array(D.u),2));g.setAttribute('color',new BufferAttribute(new Float32Array(D.c),3));g.setIndex(D.p.length/3>65535?new BufferAttribute(new Uint32Array(D.i),1):new BufferAttribute(new Uint16Array(D.i),1));g.computeBoundingSphere();mesh.geometry.dispose();mesh.geometry=g};
-  put(solid,A);put(see,B);animOn=false;for(const n in anims){put(anims[n].mesh,anims[n].D);if(anims[n].D.i.length)animOn=true;anims[n].D=null}need=true;
+  put(solid,A);put(see,B);herd&&herd.changed();animOn=false;for(const n in anims){put(anims[n].mesh,anims[n].D);if(anims[n].D.i.length)animOn=true;anims[n].D=null}need=true;
  }
  // outline that marks the block just touched
  const mark=new LineSegments(new EdgesGeometry(new BoxGeometry(1.02,1.02,1.02)),new LineBasicMaterial({color:0xffffff,transparent:true,opacity:.9}));mark.visible=false;scene.add(mark);
@@ -69,10 +69,10 @@ export function createBuilder(el,{blocks,onPlace,onRemove,onChange,onNotice,sfx}
  function flash(x,y,z){mark.position.set(x+.5,y+.5,z+.5);mark.visible=true;markT=performance.now();need=true}
 
  const controls=new OrbitControls(camera,cvs);
- controls.enableDamping=true;controls.dampingFactor=.12;controls.minDistance=5;controls.maxDistance=90;controls.maxPolarAngle=1.48;controls.rotateSpeed=.8;controls.zoomSpeed=1.1;
+ controls.enableDamping=true;controls.dampingFactor=.12;controls.minDistance=4;controls.maxDistance=120;controls.maxPolarAngle=1.48;controls.rotateSpeed=.8;controls.zoomSpeed=1.1;
  controls.touches={ONE:0,TWO:2};// ROTATE, DOLLY_PAN
- const home=()=>{let top=0;for(const k of map.keys()){const y=+k.split(',')[1];if(y>top)top=y}const f=camera.aspect<1?Math.pow(1/camera.aspect,.75):1,ty=Math.min(8,top/2);controls.target.set(0,ty,0);camera.position.set(20*f,ty+18*f,24*f);controls.update();need=true};
- controls.addEventListener('change',()=>{const t=controls.target,b=new Box3(new Vector3(-HALF,0,-HALF),new Vector3(HALF,MAXY-4,HALF));const c=t.clone().clamp(b.min,b.max);if(!c.equals(t)){camera.position.add(c.clone().sub(t));t.copy(c)}need=true});
+ const home=()=>{let top=0;for(const k of map.keys()){const y=+k.split(',')[1];if(y>top)top=y}const f=camera.aspect<1?Math.pow(1/camera.aspect,.75):1,ty=Math.min(8,Math.max(0,top/2));controls.target.set(0,ty,0);camera.position.set(27*f,ty+24*f,32*f);controls.update();need=true};
+ controls.addEventListener('change',()=>{const t=controls.target,b=new Box3(new Vector3(-HALF,MINY+2,-HALF),new Vector3(HALF,MAXY-4,HALF));const c=t.clone().clamp(b.min,b.max);if(!c.equals(t)){camera.position.add(c.clone().sub(t));t.copy(c)}need=true});
 
  // voxel ray walk from the camera through the touched point
  const ray=new Raycaster(),ndc=new Vector2();
@@ -84,27 +84,42 @@ export function createBuilder(el,{blocks,onPlace,onRemove,onChange,onNotice,sfx}
   let tx=d.x?((sx>0?x+1-o.x:o.x-x)*tdx):Infinity,ty=d.y?((sy>0?y+1-o.y:o.y-y)*tdy):Infinity,tz=d.z?((sz>0?z+1-o.z:o.z-z)*tdz):Infinity;
   let n=[0,0,0];
   for(let i=0;i<400;i++){
-   if(cell(x,y,z)>=0)return{x,y,z,n};
+   {const c=cell(x,y,z);if(c>=0&&c!==WATER)return{x,y,z,n}}
    if(tx<ty&&tx<tz){x+=sx;tx+=tdx;n=[-sx,0,0];if(tx>200)break}
    else if(ty<tz){y+=sy;ty+=tdy;n=[0,-sy,0];if(ty>200)break}
    else{z+=sz;tz+=tdz;n=[0,0,-sz];if(tz>200)break}
-   if(y<-4&&sy<=0)break;
+   if(y<MINY-1&&sy<=0)break;
   }
   return null;
  }
- let tool='place',type=0;const undo=[];
- function save(){onChange(encode(map),map.size)}
+ let tool='place',type=0,dugTold=false;const undo=[];
+ const count=()=>{let n=0;for(const t of map.values())if(t!==DUG)n++;return n};
+ function save(){onChange(encode(map),count())}
  function place(x,y,z,t,fromUndo){
-  if(!inB(x,y,z)){onNotice(y>=MAXY?'That is as high as you can build.':'That spot is past the edge of the island.');return false}
-  if(map.has(K(x,y,z)))return false;
+  if(!inB(x,y,z)){onNotice(y>=MAXY?'That is as high as you can build.':y<=MINY?'That is the bottom of the island.':'That spot is past the edge of the island.');return false}
+  const c=cell(x,y,z);if(c!==-1&&c!==WATER)return false;
+  if(herd&&herd.occupied(x,y,z)){onNotice('An animal is standing there.');return false}
   if(!onPlace()){onNotice('Out of blocks. Play a round to earn more.');return false}
-  map.set(K(x,y,z),t);if(!fromUndo)undo.push({a:'add',x,y,z,t});sfx('place');build();flash(x,y,z);save();return true}
+  map.set(K(x,y,z),t);if(y<0)U[gi(x,y,z)]=t;if(!fromUndo)undo.push({a:'add',x,y,z,t});sfx('place');build();flash(x,y,z);save();return true}
  function remove(x,y,z,fromUndo){
-  const t=map.get(K(x,y,z));if(t===undefined)return false;
-  map.delete(K(x,y,z));if(!fromUndo)undo.push({a:'del',x,y,z,t});onRemove(t);sfx('remove');build();flash(x,y,z);save();return true}
- function tap(cx,cy){const h=pick(cx,cy);if(!h)return;
+  const t=map.get(K(x,y,z));if(t===undefined||t===DUG)return false;
+  if(natural0(x,y,z)){map.set(K(x,y,z),DUG);U[gi(x,y,z)]=DUG}else{map.delete(K(x,y,z));if(y<0)U[gi(x,y,z)]=-2}
+  if(!fromUndo)undo.push({a:'del',x,y,z,t});onRemove(t);sfx('remove');build();flash(x,y,z);save();return true}
+ // was this spot island ground before anything was dug or placed? (sea does not count)
+ function natural0(x,y,z){if(y>=0||y<MINY)return false;const g=GROUND[gi(x,y,z)];return g>=0&&g!==WATER}
+ function dig(x,y,z,fromUndo){
+  if(!natural(x,y,z))return false;
+  if(y<=MINY){onNotice('That is the bottom of the island.');return false}
+  if(colKind(x,z)>=2){onNotice('The sea floor stays put.');return false}
+  if(herd&&herd.occupied(x,y+1,z)){onNotice('An animal is standing there.');return false}
+  map.set(K(x,y,z),DUG);U[gi(x,y,z)]=DUG;if(!fromUndo)undo.push({a:'dig',x,y,z});sfx('remove');build();flash(x,y,z);save();
+  if(!dugTold&&!fromUndo){dugTold=true;onNotice('Dug out. Island ground is free, so no blocks come back for it.')}return true}
+ function undig(x,y,z){if(map.get(K(x,y,z))!==DUG)return false;map.delete(K(x,y,z));U[gi(x,y,z)]=-2;sfx('place');build();flash(x,y,z);save();return true}
+ function tap(cx,cy){const h=pick(cx,cy);
+  const an=pickAnimal(cx,cy,h);if(an){petAnimal(an);return}
+  if(!h)return;
   if(tool==='place')place(h.x+h.n[0],h.y+h.n[1],h.z+h.n[2],type);
-  else if(h.y<0)onNotice('The island itself stays. Tap a block you placed.');
+  else if(natural(h.x,h.y,h.z))dig(h.x,h.y,h.z);
   else remove(h.x,h.y,h.z)}
  // a tap is a short touch that barely moves; drags turn the camera
  const ptr=new Map();let multi=false,down=null;
@@ -117,19 +132,77 @@ export function createBuilder(el,{blocks,onPlace,onRemove,onChange,onNotice,sfx}
  cvs.addEventListener('contextmenu',e=>e.preventDefault());
 
  const size=()=>{const w=el.clientWidth||1,h=el.clientHeight||1;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();need=true};
+ /* ---------- animals ---------- */
+ const aMat=new MeshBasicMaterial({vertexColors:true});
+ const geo=G=>{const g=new BufferGeometry();g.setAttribute('position',new BufferAttribute(new Float32Array(G.p),3));g.setAttribute('color',new BufferAttribute(new Float32Array(G.c),3));g.setIndex(new BufferAttribute(new Uint16Array(G.i),1));g.computeBoundingSphere();return g};
+ const KG=ANIMALS.map((_,k)=>{const P=animalParts(k);return{body:geo(P.body),head:geo(P.head),hp:P.hp,legs:P.legs.map(l=>({g:geo(l.G),pivot:l.pivot}))}});
+ const shGeo=(()=>{const p=[0,0,0],i=[];for(let j=0;j<=16;j++){const a=j/16*Math.PI*2;p.push(Math.cos(a)*.34,0,Math.sin(a)*.42)}for(let j=1;j<=16;j++)i.push(0,j+1,j);const g=new BufferGeometry();g.setAttribute('position',new BufferAttribute(new Float32Array(p),3));g.setIndex(new BufferAttribute(new Uint16Array(i),1));return g})();
+ const shMat=new MeshBasicMaterial({color:0x000000,transparent:true,opacity:.28,depthWrite:false});
+ // little pictures for hearts, sparkles, splashes, grass bits and puffs, drawn in code
+ const FX=['heart','sparkle','splash','grass','puff'],fxC=document.createElement('canvas');fxC.width=16*FX.length;fxC.height=16;{const c=fxC.getContext('2d'),px=(o,col,pts)=>{c.fillStyle=col;pts.forEach(([x,y,w=1,h=1])=>c.fillRect(o+x,y,w,h))};
+  px(0,'#ff3d9a',[[3,3,4,2],[9,3,4,2],[2,5,12,3],[3,8,10,2],[5,10,6,2],[7,12,2,2]]);px(0,'#ffb3d6',[[4,4,2,2]]);
+  px(16,'#ffe14a',[[7,1,2,14],[1,7,14,2],[5,5,6,6]]);px(16,'#ffffff',[[7,7,2,2]]);px(16,'#8ff3ff',[[3,3],[12,3],[3,12],[12,12]]);
+  px(32,'#5fc2ff',[[7,2,2,2],[6,4,4,3],[5,7,6,4],[6,11,4,2]]);px(32,'#d8f5ff',[[6,7,1,2]]);
+  px(48,'#46d97b',[[3,6,2,8],[7,3,2,11],[11,5,2,9]]);px(48,'#2f9e57',[[4,10,1,4],[8,9,1,5],[12,10,1,4]]);
+  px(64,'#f4f1ff',[[4,6,8,6],[2,8,12,3],[6,4,4,2]]);px(64,'#c9c2ef',[[4,11,8,1]])}
+ const fxT=new CanvasTexture(fxC);fxT.magFilter=NearestFilter;fxT.minFilter=NearestFilter;fxT.generateMipmaps=false;fxT.colorSpace=SRGBColorSpace;
+ const fxG=FX.map((_,i)=>{const u0=i/FX.length+.002,u1=(i+1)/FX.length-.002,g=new BufferGeometry();g.setAttribute('position',new BufferAttribute(new Float32Array([-.5,-.5,0,.5,-.5,0,.5,.5,0,-.5,.5,0]),3));g.setAttribute('uv',new BufferAttribute(new Float32Array([u0,0,u1,0,u1,1,u0,1]),2));g.setIndex(new BufferAttribute(new Uint16Array([0,1,2,0,2,3]),1));return g});
+ const parts=[];
+ function fx(type,x,y,z,n=1){for(let j=0;j<n;j++){if(parts.length>60)parts.shift().m.removeFromParent();const m=new Mesh(fxG[FX.indexOf(type)],new MeshBasicMaterial({map:fxT,transparent:true,depthWrite:false}));
+  m.position.set(x+(Math.random()-.5)*.5,y+Math.random()*.2,z+(Math.random()-.5)*.5);m.renderOrder=2;scene.add(m);
+  parts.push({m,t:0,life:type==='puff'?.7:1.1,vy:type==='splash'?1.6:type==='grass'?.9:.7,g:type==='splash'||type==='grass'?3:0,s:type==='heart'?.32:.26})}}
+ const meshes=new Map();
+ function meshFor(a){let o=meshes.get(a.id);if(o)return o;const kg=KG[a.k],root=new Mesh(kg.body,aMat),head=new Mesh(kg.head,aMat);head.position.set(...kg.hp);root.add(head);
+  const legs=kg.legs.map(l=>{const m=new Mesh(l.g,aMat);m.position.set(...l.pivot);root.add(m);return m});
+  const sh=new Mesh(shGeo,shMat);sh.position.y=.015;sh.renderOrder=1;root.add(sh);sh.scale.setScalar(a.k===3?1:.9);
+  scene.add(root);o={root,head,legs,h:a.h};meshes.set(a.id,o);return o}
+ const NAME=k=>ANIMALS[k].name;
+ const herd=createHerd({cell,natural,glow:()=>glows,saved:animals,onEvent(type,a){
+  if(type==='fx'){const p=herd.pose(a.a),hh=ANIMALS[a.a.k].h;fx(a.type,p.x,p.y+(a.type==='grass'?.1:a.type==='splash'?.05:hh*.8),p.z,a.type==='heart'?3:1);return}
+  const p=herd.pose(a);
+  if(type==='spawn'||type==='leave')fx('puff',p.x,p.y+.3,p.z,3);
+  if(type==='pen'){fx('heart',p.x,p.y+ANIMALS[a.k].h,p.z,4);sfx('unlock');onNotice(`You penned the ${NAME(a.k)}. It will stay in this world.`);onAnimals(herd.save())}
+  if(type==='free'){onNotice(`The ${NAME(a.k)} can get out of its pen now.`);onAnimals(herd.save())}}});
+ let petTold=0;
+ function petAnimal(a){herd.tap(a);sfx('pet',a.k);if(!a.pen&&petTold++<2)onNotice(`The ${NAME(a.k)} will wait here for a bit. Build a fence around it to keep it.`);need=true}
+ const v3=new Vector3();
+ function pickAnimal(cx,cy,h){const r=cvs.getBoundingClientRect();let best=null,bd=1e9;
+  const hd=h?camera.position.distanceTo(v3.set(h.x+.5,h.y+.5,h.z+.5)):1e9;
+  for(const a of herd.list){if(a.gone)continue;const p=herd.pose(a),hh=ANIMALS[a.k].h;
+   v3.set(p.x,p.y+hh*.5,p.z);const d=camera.position.distanceTo(v3);if(d>hd+.8)continue;
+   v3.project(camera);const sx=(v3.x+1)/2*r.width+r.left,sy=(1-v3.y)/2*r.height+r.top;if(v3.z>1)continue;
+   v3.set(p.x,p.y+hh*.5+.55,p.z).project(camera);const rad=Math.max(24,Math.hypot((v3.x+1)/2*r.width+r.left-sx,(1-v3.y)/2*r.height+r.top-sy));
+   const dd=Math.hypot(cx-sx,cy-sy);if(dd<rad&&dd<bd){bd=dd;best=a}}
+  return best}
+ let lastT=performance.now(),clock=0;
+ function animate(){const now=performance.now(),dt=Math.min(.1,(now-lastT)/1000);lastT=now;clock+=dt;herd.update(dt);
+  const live=new Set();
+  for(const a of herd.list){live.add(a.id);const o=meshFor(a),p=herd.pose(a);
+   o.root.position.set(p.x,p.y+(p.moving?Math.abs(Math.sin(a.phase))*.045:0),p.z);
+   let want=o.h;if(a.stay>0)want=Math.atan2(camera.position.x-p.x,camera.position.z-p.z);else if(p.moving&&(p.dx||p.dz))want=Math.atan2(p.dx,p.dz);
+   let d=want-o.h;d=Math.atan2(Math.sin(d),Math.cos(d));o.h+=d*Math.min(1,dt*7);o.root.rotation.y=o.h;
+   const sw=p.moving?Math.sin(a.phase)*.55:0;o.legs.forEach((m,i)=>m.rotation.x=(i===0||i===3?sw:-sw));
+   o.head.rotation.x=a.act==='graze'&&!p.moving?.6+Math.sin(clock*9+a.id)*.07:a.stay>0?-.15:Math.sin(clock*.8+a.id)*.05;
+   o.head.rotation.y=!p.moving&&a.stay<=0&&a.act!=='graze'?Math.sin(clock*.6+a.id*2)*.35:0;
+   const s=a.sc<1?a.sc*a.sc*(3-2*a.sc):1;o.root.scale.setScalar(Math.max(.001,s))}
+  for(const[id,o]of meshes)if(!live.has(id)){o.root.removeFromParent();meshes.delete(id)}
+  for(let i=parts.length-1;i>=0;i--){const q=parts[i];q.t+=dt;if(q.t>=q.life){q.m.removeFromParent();q.m.material.dispose();parts.splice(i,1);continue}
+   q.vy-=q.g*dt;q.m.position.y+=q.vy*dt;q.m.quaternion.copy(camera.quaternion);q.m.scale.setScalar(q.s*(1+q.t*.4));q.m.material.opacity=Math.min(1,(q.life-q.t)*3)}
+  if(herd.list.length||parts.length)need=true}
+
  const ro=new ResizeObserver(size);ro.observe(el);size();home();
- function loop(){if(!alive)return;raf=requestAnimationFrame(loop);if(document.hidden)return;controls.update();
+ function loop(){if(!alive)return;raf=requestAnimationFrame(loop);if(document.hidden){lastT=performance.now();return}controls.update();animate();
   if(mark.visible){const a=(performance.now()-markT)/600;if(a>=1)mark.visible=false;else mark.material.opacity=.9*(1-a);need=true}
   if(animOn){const now=performance.now();if(now-animT>=66){animT=now;for(const n in anims){const a=anims[n];if(!a.mesh.geometry.index||!a.mesh.geometry.index.count)continue;try{ANIM[n](a.ctx,now/1000);a.tex.needsUpdate=true}catch(e){}}need=true}}
   if(need){need=false;renderer.render(scene,camera)}}
  build();loop();
  return{
-  setTool(t){tool=t},setType(t){type=t},count:()=>map.size,
-  undo(){const u=undo.pop();if(!u)return false;if(u.a==='add')remove(u.x,u.y,u.z,true);else if(!place(u.x,u.y,u.z,u.t,true))undo.push(u);return true},
+  setTool(t){tool=t},setType(t){type=t},count,animals:()=>herd.save(),pens:()=>herd.list.filter(a=>a.pen&&!a.gone).length,
+  undo(){const u=undo.pop();if(!u)return false;if(u.a==='dig')undig(u.x,u.y,u.z);else if(u.a==='add')remove(u.x,u.y,u.z,true);else if(!place(u.x,u.y,u.z,u.t,true))undo.push(u);return true},
   canUndo:()=>undo.length>0,
   recenter:home,
   snapshot(){try{renderer.render(scene,camera);const c=document.createElement('canvas');c.width=192;c.height=120;const x=c.getContext('2d');const s=cvs,ar=s.width/s.height,w=ar>1.6?s.height*1.6:s.width,h=w/1.6;x.fillStyle='#1d1546';x.fillRect(0,0,192,120);x.drawImage(s,(s.width-w)/2,(s.height-h)/2,w,h,0,0,192,120);return c.toDataURL('image/jpeg',.7)}catch(e){return''}},
-  dispose(){alive=false;cancelAnimationFrame(raf);ro.disconnect();controls.dispose();removeEventListener('pointerup',pu);removeEventListener('pointercancel',pc);solid.geometry.dispose();see.geometry.dispose();tex.dispose();for(const n in anims){const a=anims[n];a.mesh.geometry.dispose();a.mesh.material.dispose();a.tex.dispose()}renderer.dispose();try{renderer.forceContextLoss()}catch(e){}cvs.remove()},
-  _pick:pick,_tap:tap,_cam:camera,_controls:controls,
+  dispose(){alive=false;cancelAnimationFrame(raf);ro.disconnect();controls.dispose();removeEventListener('pointerup',pu);removeEventListener('pointercancel',pc);solid.geometry.dispose();see.geometry.dispose();tex.dispose();for(const n in anims){const a=anims[n];a.mesh.geometry.dispose();a.mesh.material.dispose();a.tex.dispose()}KG.forEach(k=>{k.body.dispose();k.head.dispose();k.legs.forEach(l=>l.g.dispose())});shGeo.dispose();shMat.dispose();aMat.dispose();fxG.forEach(g=>g.dispose());fxT.dispose();parts.forEach(q=>q.m.material.dispose());renderer.dispose();try{renderer.forceContextLoss()}catch(e){}cvs.remove()},
+  _pick:pick,_tap:tap,_cam:camera,_controls:controls,_herd:herd,_cell:cell,_animate:animate,
  };
 }

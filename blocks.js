@@ -1,9 +1,32 @@
-// Starbeat blocks: looks for every block type, drawn in code, and the compact world format.
-export const SIZE=32,HALF=16,MAXY=32;
+// Starbeat blocks: looks for every block type, drawn in code, the compact world format, the island's shape and its animals.
+// World v2 (Dec 2026): 48 x 48 island, ground 8 layers deep that can be dug, a sea coast on the south and east sides.
+export const SIZE=48,HALF=24,MAXY=32,MINY=-8,YOFF=8;
+export const WATER=101,DUG=63;// WATER: sea cell (ground only). DUG: saved marker for island ground that was dug out
 const AL='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+export const HDR='.v2.';// starts every v2 world string; '.' is not in AL, so older code skips it
 export const K=(x,y,z)=>x+','+y+','+z;
-export function decode(d){const m=new Map();if(!d)return m;for(let i=0;i+3<d.length;i+=4){const x=AL.indexOf(d[i])-HALF,y=AL.indexOf(d[i+1]),z=AL.indexOf(d[i+2])-HALF,t=AL.indexOf(d[i+3]);if(x<-HALF||y<0||z<-HALF||t<0)continue;m.set(K(x,y,z),t)}return m}
-export function encode(m){let s='';for(const[k,t]of m){const[x,y,z]=k.split(',').map(Number);s+=AL[x+HALF]+AL[y]+AL[z+HALF]+AL[t]}return s}
+// v1 worlds (32 x 32, nothing below ground) sit in the middle of the v2 island: every coordinate letter moves up 8
+export function upgrade(d){if(!d||d.startsWith(HDR))return d||'';let s=HDR;for(let i=0;i+3<d.length;i+=4){const a=AL.indexOf(d[i]),b=AL.indexOf(d[i+1]),c=AL.indexOf(d[i+2]),t=AL.indexOf(d[i+3]);if(a<0||b<0||c<0||t<0||a>31||c>31)continue;s+=AL[a+8]+AL[b+8]+AL[c+8]+AL[t]}return s}
+export function decode(d){const m=new Map();d=upgrade(d);for(let i=HDR.length;i+3<d.length;i+=4){const x=AL.indexOf(d[i])-HALF,y=AL.indexOf(d[i+1])-YOFF,z=AL.indexOf(d[i+2])-HALF,t=AL.indexOf(d[i+3]);if(x<-HALF||x>=HALF||z<-HALF||z>=HALF||y<MINY||y>=MAXY||t<0)continue;m.set(K(x,y,z),t)}return m}
+export function encode(m){let s=HDR;for(const[k,t]of m){const[x,y,z]=k.split(',').map(Number);s+=AL[x+HALF]+AL[y+YOFF]+AL[z+HALF]+AL[t]}return s}
+export function countBlocks(d){d=upgrade(d);let n=0;for(let i=HDR.length;i+3<d.length;i+=4)if(d[i+3]!=='_')n++;return n}
+
+/* ---------- island shape ---------- */
+// Distance from the shore, in blocks: positive inland. The old 32 x 32 middle is always at least 3 inland.
+export function shore(x,z){
+ const a=20.1+.9*Math.sin(x*.45)+.6*Math.sin(x*.17+2)-z,b=20.1+.8*Math.sin(z*.39+1)+.6*Math.sin(z*.21+4)-x,R=4;
+ return a<R&&b<R?R-Math.hypot(R-a,R-b):Math.min(a,b)}
+// column kind: 0 land, 1 beach, 2-4 sea (depth 1-3)
+export function colKind(x,z){const d=shore(x+.5,z+.5);return d>=3?0:d>=0?1:d>=-2.2?2:d>=-4.5?3:4}
+// fixed ground before any digging: 100 meadow, 1 dirt, 2 stone, 5 sand, WATER, -1 air
+export function groundAt(x,y,z){
+ if(x<-HALF||x>=HALF||z<-HALF||z>=HALF||y>=0||y<MINY)return -1;
+ const e=Math.min(x+HALF,HALF-1-x,z+HALF,HALF-1-z);if(y<-4&&e<-4-y)return -1;// the floating island narrows underneath
+ const k=colKind(x,z);
+ if(k===0)return y===-1?100:y>=-4?1:2;
+ if(k===1)return y>=-2?5:y>=-4?1:2;
+ const bed=-k;// sea floor top: -2, -3 or -4
+ return y>bed?WATER:y>=bed-1?5:y>=-4?1:2}
 
 /* ---------- textures (16x16 pixel tiles, drawn in code) ---------- */
 // Per type: [top, side, bottom] tile painters. glow = always full bright, see = see-through.
@@ -50,6 +73,7 @@ const TILES={
  galaxy:c=>{P.noise(c,'#140f3a',['#21185a','#0c0826','#2c1f72'],90,79);const cx=8,cy=8;for(let i=0;i<46;i++){const a=i*.42,r=i*.15;const x=Math.round(cx+Math.cos(a)*r),y=Math.round(cy+Math.sin(a)*r*.8);if(x<0||x>15||y<0||y>15)continue;c.fillStyle=i<8?'#ffffff':i%3?'#c77dff':'#ff7ab8';c.fillRect(x,y,1,1)}c.fillStyle='#ffffff';[[1,2],[14,1],[13,13],[2,14]].forEach(([x,y])=>c.fillRect(x,y,1,1))},
  comet:c=>{c.fillStyle='#0e1430';c.fillRect(0,0,16,16);for(let i=0;i<11;i++){const x=3+i,y=12-i;c.fillStyle=i<4?'#2fe6ff':i<8?'#8ff3ff':'#e9fdff';c.fillRect(x-1,y,2,1);if(i>3){c.fillStyle='rgba(47,230,255,.45)';c.fillRect(x-2,y+1,1,1)}}c.fillStyle='#ffffff';c.fillRect(12,1,3,3);c.fillStyle='#ffe14a';c.fillRect(13,2,1,1);c.fillStyle='#ffffff';[[2,3],[6,14],[14,9]].forEach(([x,y])=>c.fillRect(x,y,1,1))},
  supernova:c=>ANIM.supernova(c,0),
+ water:c=>{c.clearRect(0,0,16,16);c.fillStyle='rgba(56,150,235,.55)';c.fillRect(0,0,16,16);const R=rnd(83);for(let i=0;i<14;i++){c.fillStyle=R()<.5?'rgba(150,225,255,.7)':'rgba(30,110,200,.6)';const x=Math.floor(R()*14),y=Math.floor(R()*16);c.fillRect(x,y,2+Math.floor(R()*2),1)}},
  aurora:c=>{const cols=['#2fe6ff','#6dff9e','#ffd23f','#ff3d9a','#9b3dff'];for(let y=0;y<16;y++)for(let x=0;x<16;x++){c.fillStyle=cols[Math.floor(((x+y)/32*5+ (x%4===0?.3:0)))%5];c.fillRect(x,y,1,1)}c.fillStyle='rgba(255,255,255,.6)';c.fillRect(0,0,16,1);c.fillRect(0,0,1,16)},
 };
 // id -> {t:[top,side,bottom], glow, see, anim}. anim = painted by ANIM[name] each frame in the builder. Order and ids must never change (they are saved).
@@ -58,7 +82,8 @@ export const LOOKS=[
  {t:['glass'],see:1},{t:['logTop','logSide','logTop']},{t:['snowTop','snowSide','dirt']},{t:['ice']},
  {t:['neonPink'],glow:1},{t:['neonCyan'],glow:1},{t:['gold']},{t:['crystal'],glow:1},{t:['ember'],glow:1},{t:['shadow']},{t:['star'],glow:1},{t:['aurora'],glow:1},
  {t:['moonstone']},{t:['coral']},{t:['thunder'],glow:1},{t:['roseQuartz']},{t:['galaxy'],glow:1},{t:['comet'],glow:1},{t:['supernova'],glow:1,anim:'supernova'}];
-export const GROUND_LOOK={t:['meadow','grassSide','dirt']};
+export const GROUND_LOOK={t:['meadow','grassSide','dirt']},WATER_LOOK={t:['water'],see:1};
+export const lookOf=t=>t===100?GROUND_LOOK:t===WATER?WATER_LOOK:LOOKS[t]||LOOKS[0];
 TILES.neonPink=TILES.neon('#ff3d9a');TILES.neonCyan=TILES.neon('#2fe6ff');
 const TN=Object.keys(TILES).filter(k=>k!=='neon'),COLS=8;
 function atlas(){const cv=document.createElement('canvas');cv.width=COLS*TS;cv.height=Math.ceil(TN.length/COLS)*TS;const c=cv.getContext('2d');const pos={};
@@ -68,3 +93,145 @@ export const TS=16;
 export function getAtlas(){return ATLAS=ATLAS||atlas()}
 export function swatch(id){getAtlas();const L=LOOKS[id]||LOOKS[0],n=L.t[L.t.length>1?1:0],[x,y]=ATLAS.pos[n];const cv=document.createElement('canvas');cv.width=cv.height=16;const c=cv.getContext('2d');if(L.see){c.fillStyle='#3a5a7a';c.fillRect(0,0,16,16)}c.drawImage(ATLAS.cv,x,y,16,16,0,0,16,16);return cv.toDataURL()}
 
+
+/* ---------- animals ---------- */
+// Cute farm animals, drawn as soft round shapes (original designs). Wild ones wander in from the land edges and
+// later wander off again. One fenced in so it cannot reach an edge is "penned": it stays and is saved with the world.
+export const ANIMALS=[{id:'sheep',name:'sheep',speed:1.3,w:3,h:.7},{id:'pig',name:'pig',speed:1.5,w:3,h:.62},{id:'cow',name:'cow',speed:1.05,w:2,h:.8},{id:'unicorn',name:'unicorn',speed:1.7,w:1,h:1.1}];
+const lin=h=>{const n=parseInt(h.slice(1),16);return[(n>>16)/255,(n>>8&255)/255,(n&255)/255].map(v=>Math.pow(v,2.2))};
+const LD=(()=>{const v=[.45,.8,.4],l=Math.hypot(...v);return v.map(x=>x/l)})();
+function ell(G,cx,cy,cz,rx,ry,rz,col,fn){const big=rx>.15,su=fn?20:big?14:10,sv=fn?14:big?10:7,base=G.p.length/3,C=lin(col),F=fn&&lin(fn.col);
+ for(let j=0;j<=sv;j++){const v=j/sv*Math.PI,sy=Math.cos(v),sr=Math.sin(v);for(let i=0;i<=su;i++){const u=i/su*Math.PI*2,nx=sr*Math.cos(u),ny=sy,nz=sr*Math.sin(u);
+  const x=cx+nx*rx,y=cy+ny*ry,z=cz+nz*rz;G.p.push(x,y,z);let n=[nx/rx,ny/ry,nz/rz];const l=Math.hypot(...n);n=n.map(a=>a/l);
+  const s=Math.min(1.08,.62+.38*Math.max(0,n[0]*LD[0]+n[1]*LD[1]+n[2]*LD[2])+.08*Math.max(0,n[1])),c=fn&&fn.f(x,y,z)?F:C;G.c.push(c[0]*s,c[1]*s,c[2]*s)}}
+ for(let j=0;j<sv;j++)for(let i=0;i<su;i++){const a=base+j*(su+1)+i,b=a+su+1;G.i.push(a,b,a+1,a+1,b,b+1)}}
+function cone(G,b,t,r,cols){const seg=10,base=G.p.length/3,ax=[t[0]-b[0],t[1]-b[1],t[2]-b[2]],L=Math.hypot(...ax),d=ax.map(v=>v/L);
+ const up=Math.abs(d[1])<.9?[0,1,0]:[1,0,0],e1=[d[1]*up[2]-d[2]*up[1],d[2]*up[0]-d[0]*up[2],d[0]*up[1]-d[1]*up[0]],l1=Math.hypot(...e1),u1=e1.map(v=>v/l1),u2=[d[1]*u1[2]-d[2]*u1[1],d[2]*u1[0]-d[0]*u1[2],d[0]*u1[1]-d[1]*u1[0]];
+ const rows=6;for(let j=0;j<=rows;j++){const f=j/rows,rr=r*(1-f);for(let i=0;i<=seg;i++){const a=i/seg*Math.PI*2,ca=Math.cos(a),sa=Math.sin(a);
+  G.p.push(b[0]+ax[0]*f+(u1[0]*ca+u2[0]*sa)*rr,b[1]+ax[1]*f+(u1[1]*ca+u2[1]*sa)*rr,b[2]+ax[2]*f+(u1[2]*ca+u2[2]*sa)*rr);
+  const n=[u1[0]*ca+u2[0]*sa,u1[1]*ca+u2[1]*sa,u1[2]*ca+u2[2]*sa],s=.7+.3*Math.max(0,n[0]*LD[0]+n[1]*LD[1]+n[2]*LD[2]),c=lin(cols[Math.floor(f*rows*1.5+a/Math.PI*.6)%cols.length]);G.c.push(c[0]*s,c[1]*s,c[2]*s)}}
+ for(let j=0;j<rows;j++)for(let i=0;i<seg;i++){const a=base+j*(seg+1)+i,c=a+seg+1;G.i.push(a,c,a+1,a+1,c,c+1)}}
+const NG=()=>({p:[],c:[],i:[]});
+function eyes(G,x,y,z,rx,ry){for(const s of[-1,1]){ell(G,s*x,y,z,rx,ry,.02,'#1a1220');ell(G,s*x-s*.008,y+ry*.35,z+.018,rx*.36,rx*.36,.008,'#ffffff')}}
+function blush(G,x,y,z){for(const s of[-1,1])ell(G,s*x,y,z,.032,.018,.01,'#ff8fab')}
+// parts in model space (feet at y 0, facing +z). head and legs carry a pivot so they can turn.
+export function animalParts(k){
+ const body=NG(),head=NG(),legs=[];let hp,lp;
+ const leg=(px,py,pz,cy,rx,ry,col,hoof)=>{const G=NG();ell(G,px,cy,pz,rx,ry,rx,col);if(hoof)ell(G,px,.03,pz,rx*1.05,.035,rx*1.05,hoof);legs.push({G,pivot:[px,py,pz]})};
+ if(k===0){// sheep
+  [[0,.46,0,.27],[.14,.44,.12,.18],[-.14,.44,.12,.18],[.15,.44,-.12,.18],[-.15,.44,-.12,.18],[0,.57,.06,.18],[0,.56,-.12,.17],[0,.42,.2,.17],[0,.42,-.22,.17],[.19,.37,0,.15],[-.19,.37,0,.15],[0,.48,-.33,.09]].forEach(([x,y,z,r],i)=>ell(body,x,y,z,r,r*.92,r,i%3?'#fbf7f0':'#f1e9de'));
+  hp=[0,.5,.24];ell(head,0,.52,.36,.15,.15,.14,'#6e5a52');[[0,.66,.34,.09],[.07,.64,.3,.07],[-.07,.64,.3,.07]].forEach(([x,y,z,r])=>ell(head,x,y,z,r,r,r,'#fbf7f0'));
+  for(const s of[-1,1])ell(head,s*.17,.56,.33,.09,.04,.055,'#6e5a52');eyes(head,.065,.55,.475,.032,.038);blush(head,.1,.49,.46);ell(head,0,.47,.495,.025,.015,.01,'#3a2c28');
+  for(const sx of[-1,1])for(const sz of[-1,1])leg(sx*.13,.24,sz*.14,.13,.055,.12,'#5a4842')}
+ if(k===1){// pig
+  ell(body,0,.37,0,.28,.24,.34,'#f9b3c2');for(let i=0;i<5;i++){const a=i*1.5;ell(body,Math.cos(a)*.04,.44+Math.sin(a)*.04,-.34-i*.012,.026,.026,.026,'#f39ab0')}
+  hp=[0,.44,.22];ell(head,0,.47,.33,.21,.19,.18,'#f9b3c2');ell(head,0,.43,.5,.09,.065,.045,'#f48aa3');for(const s of[-1,1]){ell(head,s*.03,.435,.543,.017,.022,.008,'#9c4058');ell(head,s*.13,.64,.32,.065,.075,.03,'#f39ab0')}
+  eyes(head,.085,.52,.475,.03,.035);blush(head,.13,.44,.43);
+  for(const sx of[-1,1])for(const sz of[-1,1])leg(sx*.14,.18,sz*.15,.09,.06,.09,'#f39ab0')}
+ if(k===2){// cow
+  const spot={col:'#3d3030',f:(x,y,z)=>Math.sin(x*8+z*3+1)+Math.sin(z*7-y*5+2)+Math.sin(y*6+x*4+4)>.75};
+  ell(body,0,.45,0,.3,.27,.4,'#fbf8f2',spot);ell(body,0,.37,.38,.045,.045,.045,'#ffd23f');ell(body,0,.38,-.41,.025,.12,.025,'#fbf8f2');ell(body,0,.25,-.41,.04,.05,.04,'#3d3030');
+  hp=[0,.56,.3];ell(head,0,.6,.42,.2,.18,.18,'#fbf8f2',{col:'#3d3030',f:(x,y,z)=>x>.06&&y>.6});ell(head,0,.53,.56,.14,.085,.07,'#f6b8b2');
+  for(const s of[-1,1]){ell(head,s*.045,.54,.625,.018,.022,.008,'#9c5a5a');ell(head,s*.1,.78,.4,.03,.05,.03,'#f3e6c4');ell(head,s*.22,.66,.4,.08,.035,.05,'#f0d6d2')}
+  eyes(head,.085,.65,.55,.03,.036);blush(head,.13,.57,.55);
+  for(const sx of[-1,1])for(const sz of[-1,1])leg(sx*.15,.26,sz*.22,.14,.06,.13,'#fbf8f2','#5a4848')}
+ if(k===3){// unicorn
+  const M=['#ff9fd0','#c9a7ff','#8fe9ff'];
+  ell(body,0,.5,0,.25,.24,.36,'#fdf9ff');[[0,.58,-.36,.07],[0,.5,-.42,.075],[0,.4,-.44,.07],[0,.31,-.42,.06]].forEach(([x,y,z,r],i)=>ell(body,x,y,z,r,r,r,M[i%3]));
+  hp=[0,.62,.26];ell(head,0,.66,.3,.11,.16,.11,'#fdf9ff');ell(head,0,.76,.4,.18,.17,.19,'#fdf9ff');ell(head,0,.7,.55,.1,.08,.07,'#fde8f4');
+  cone(head,[0,.9,.44],[0,1.12,.52],.045,['#ffd23f','#fff1b0']);[[0,.9,.33],[0,.84,.24],[0,.75,.18],[0,.65,.16]].forEach(([x,y,z],i)=>ell(head,x,y,z,.075,.075,.075,M[i%3]));ell(head,.05,.88,.5,.045,.045,.045,M[0]);
+  for(const s of[-1,1]){ell(head,s*.09,.92,.36,.035,.06,.03,'#fdf9ff');ell(head,s*.03,.7,.615,.012,.016,.006,'#d77aa6')}
+  eyes(head,.085,.79,.555,.034,.042);blush(head,.12,.71,.53);
+  for(const sx of[-1,1])for(const sz of[-1,1])leg(sx*.13,.3,sz*.2,.16,.055,.15,'#fdf9ff','#ffd479')}
+ const rel=(G,p)=>{for(let i=0;i<G.p.length;i+=3){G.p[i]-=p[0];G.p[i+1]-=p[1];G.p[i+2]-=p[2]}return G};
+ return{body,head:rel(head,hp),hp,legs:legs.map(l=>({G:rel(l.G,l.pivot),pivot:l.pivot}))}}
+
+// The herd: movement, pens, coming and going. cell(x,y,z): current type (-1 air, WATER sea). natural(x,y,z): untouched island ground.
+// glow(): positions of glowing blocks. All randomness comes from rand so tests can repeat a run.
+const NL=SIZE*SIZE,NN=NL*(MAXY-MINY);
+const ni=(x,y,z)=>(x+HALF)+(z+HALF)*SIZE+(y-MINY)*NL;
+const nx_=n=>n%SIZE-HALF,nz_=n=>Math.floor(n%NL/SIZE)-HALF,ny_=n=>Math.floor(n/NL)+MINY;
+const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
+export const isEdge=(x,z)=>x===-HALF||x===HALF-1||z===-HALF||z===HALF-1;
+export function createHerd({cell,natural,glow=()=>[],saved=[],rand=Math.random,onEvent=()=>{}}){
+ const list=[];let uid=1,spawnT=4,checkI=0,checkT=0,dirty=true;
+ const inXZ=(x,z)=>x>=-HALF&&x<HALF&&z>=-HALF&&z<HALF;
+ const solid=t=>t>=0&&t!==WATER;
+ function stand(x,y,z,pig){if(!inXZ(x,z)||y<=MINY||y>=MAXY-1)return false;const c=cell(x,y,z),b=cell(x,y-1,z);
+  if(c===-1)return solid(b);
+  return!!pig&&c===WATER&&cell(x,y+1,z)===-1&&solid(b)}
+ function nbrs(n,pig,out){out.length=0;const x=nx_(n),y=ny_(n),z=nz_(n);
+  for(const[dx,dz]of DIRS){const X=x+dx,Z=z+dz;if(!inXZ(X,Z))continue;
+   if(stand(X,y,Z,pig)){out.push(ni(X,y,Z));continue}
+   const here=cell(X,y,Z);
+   if((here===-1||pig&&here===WATER)&&stand(X,y-1,Z,pig)){out.push(ni(X,y-1,Z));continue}
+   if(natural(X,y,Z)&&cell(x,y+1,z)===-1&&stand(X,y+1,Z,pig))out.push(ni(X,y+1,Z))}
+  return out}
+ const mark=new Uint32Array(NN),par=new Int32Array(NN),dep=new Uint16Array(NN);let gen=0;const Q=new Int32Array(8192),NB=[];
+ // breadth-first walk from node s. goal(n) -> path to the first goal; otherwise the list of nodes reached.
+ function bfs(s,pig,maxD,goal,maxN=6000){gen++;let h=0,t=0;Q[t++]=s;mark[s]=gen;par[s]=-1;dep[s]=0;const seen=[];
+  while(h<t){const n=Q[h++];seen.push(n);if(goal&&goal(n)){const p=[];let c=n;while(c!==s){p.push(c);c=par[c]}return p.reverse()}
+   if(dep[n]>=maxD||t>=maxN)continue;for(const m of nbrs(n,pig,NB))if(mark[m]!==gen){mark[m]=gen;par[m]=n;dep[m]=dep[n]+1;if(t<Q.length)Q[t++]=m}}
+  return goal?null:seen}
+ const edgeGoal=n=>isEdge(nx_(n),nz_(n));
+ const canLeave=a=>!!bfs(ni(a.x,a.y,a.z),a.k===1,400,edgeGoal);
+ function add(k,x,y,z,pen){const a={id:uid++,k,x,y,z,fx:x,fy:y,fz:z,prog:1,path:[],mode:'idle',timer:.5+rand()*2,life:60+rand()*80,pen:!!pen,stay:0,hop:0,h:rand()*Math.PI*2,sc:pen?1:0,act:'',phase:0,leaving:false,gone:false,penT:0};list.push(a);return a}
+ function pickKind(){const tot=ANIMALS.reduce((s,a)=>s+a.w,0);let r=rand()*tot;for(let i=0;i<ANIMALS.length;i++){r-=ANIMALS[i].w;if(r<0)return i}return 0}
+ const busy=(x,y,z,not)=>list.some(a=>a!==not&&!a.gone&&(a.x===x&&a.y===y&&a.z===z||a.path.length&&(()=>{const n=a.path[a.path.length-1];return nx_(n)===x&&ny_(n)===y&&nz_(n)===z})()));
+ function floorAt(x,z,top=MAXY-2){for(let y=top;y>MINY;y--)if(stand(x,y,z))return y;return null}
+ function spawnEdge(){for(let tries=0;tries<40;tries++){const s=Math.floor(rand()*4),v=Math.floor(rand()*SIZE)-HALF,x=s<2?(s?HALF-1:-HALF):v,z=s<2?v:(s===2?HALF-1:-HALF);
+  if(colKind(x,z)>1||!stand(x,0,z)||!natural(x,-1,z)||busy(x,0,z))continue;const a=add(pickKind(),x,0,z);a.timer=0;onEvent('spawn',a);return a}return null}
+ function spawnInland(){for(let tries=0;tries<60;tries++){const x=Math.floor(rand()*(SIZE-8))-HALF+4,z=Math.floor(rand()*(SIZE-8))-HALF+4;
+  if(colKind(x,z)>0||!stand(x,0,z)||!natural(x,-1,z)||busy(x,0,z))continue;return add(pickKind(),x,0,z)}return null}
+ for(const s of saved){if(!Array.isArray(s)||s.length<4)continue;const[k,x,y,z]=s.map(v=>Math.round(+v||0));if(!ANIMALS[k]||!inXZ(x,z))continue;
+  let Y=stand(x,y,z,k===1)?y:floorAt(x,z,Math.min(MAXY-2,y+3));if(Y===null)continue;add(k,x,Y,z,true)}
+ const wild=()=>list.filter(a=>!a.pen&&!a.gone).length;
+ const start=Math.max(0,3-wild());for(let i=0;i<start;i++)spawnInland();
+ function setPath(a,p){a.path=p?p.reverse():[];a.prog=1}// stored reversed: next step at the end
+ function decide(a){const pig=a.k===1,me=ni(a.x,a.y,a.z);a.act='';
+  if(a.leaving&&!a.pen){if(isEdge(a.x,a.z)){a.gone=true;onEvent('leave',a);return}const p=bfs(me,pig,200,edgeGoal);if(p){setPath(a,p);return}a.timer=2;return}
+  if(a.stay>0){a.timer=.4;return}
+  const r=rand(),below=a.y-1;
+  if((a.k===0||a.k===2)&&r<.45&&cell(a.x,below,a.z)===100&&natural(a.x,below,a.z)){a.act='graze';a.timer=2.5+rand()*3;return}
+  if(pig&&r<.35&&cell(a.x,a.y,a.z)!==WATER){const p=bfs(me,true,12,n=>cell(nx_(n),ny_(n),nz_(n))===WATER);if(p){setPath(a,p);a.act='wade';return}}
+  if(pig&&cell(a.x,a.y,a.z)===WATER&&r<.6){a.act='splash';a.timer=3+rand()*3;return}
+  if(a.k===3&&r<.4){const G=glow().filter(g=>Math.abs(g[0]-a.x)+Math.abs(g[2]-a.z)<12);if(G.length){const near=n=>{const x=nx_(n),y=ny_(n),z=nz_(n);return G.some(g=>Math.abs(g[0]-x)<=1&&Math.abs(g[2]-z)<=1&&Math.abs(g[1]-y)<=2)};
+   if(near(me)){a.act='sparkle';a.timer=3+rand()*3;return}const p=bfs(me,false,14,near);if(p){setPath(a,p);a.act='sparkle';return}}}
+  if(r<.8){const seen=bfs(me,pig,6).filter(n=>n!==me&&!busy(nx_(n),ny_(n),nz_(n),a));if(seen.length){const g=seen[Math.floor(rand()*seen.length)];setPath(a,bfs(me,pig,6,n=>n===g));if(a.path.length)return}}
+  a.timer=1.2+rand()*3}
+ function snap(a){const Y=floorAt(a.x,a.z,Math.min(MAXY-2,a.y+2));if(Y!==null&&Y>=a.y-6){a.y=Y;a.fy=Y;a.fx=a.x;a.fz=a.z;a.path=[];a.prog=1;return true}
+  for(const[dx,dz]of DIRS){const X=a.x+dx,Z=a.z+dz;if(!inXZ(X,Z))continue;const y2=floorAt(X,Z,Math.min(MAXY-2,a.y+2));if(y2!==null){a.x=X;a.z=Z;a.y=y2;a.fx=X;a.fy=y2;a.fz=Z;a.path=[];a.prog=1;return true}}
+  return false}
+ function penCheck(a){if(a.gone)return;const out=canLeave(a);
+  if(!out&&!a.pen){a.pen=true;a.leaving=false;onEvent('pen',a)}
+  else if(out&&a.pen){a.pen=false;a.life=50+rand()*60;onEvent('free',a)}}
+ function update(dt){dt=Math.min(dt,.1);
+  for(let i=list.length-1;i>=0;i--){const a=list[i];
+   if(a.gone){a.sc-=dt*2.5;if(a.sc<=0)list.splice(i,1);continue}
+   if(a.sc<1)a.sc=Math.min(1,a.sc+dt*2.5);
+   if(a.hop>0)a.hop=Math.max(0,a.hop-dt);if(a.stay>0)a.stay=Math.max(0,a.stay-dt);
+   if(!a.pen&&!a.leaving){a.life-=dt;if(a.life<=0&&a.stay<=0){a.leaving=true;a.path=[];a.timer=0}}
+   if(a.prog>=1&&!stand(a.x,a.y,a.z,a.k===1)&&!snap(a)){a.gone=true;onEvent('leave',a);continue}
+   const sp=ANIMALS[a.k].speed*(a.leaving?1.2:1);
+   if(a.prog<1){a.prog+=dt*sp*(a.fy!==a.y?.75:1);a.phase+=dt*sp*9;if(a.prog>=1){a.prog=1;a.fx=a.x;a.fy=a.y;a.fz=a.z}}
+   if(a.prog>=1){
+    if(a.path.length&&a.stay<=0){const n=a.path[a.path.length-1],X=nx_(n),Y=ny_(n),Z=nz_(n);
+     if(nbrs(ni(a.x,a.y,a.z),a.k===1,NB).includes(n)&&!busy(X,Y,Z,a)){a.path.pop();a.fx=a.x;a.fy=a.y;a.fz=a.z;a.x=X;a.y=Y;a.z=Z;a.prog=0}
+     else{a.path=[];a.timer=.6+rand()}}
+    else{a.timer-=dt;if(a.act==='graze'&&rand()<dt*1.5)onEvent('fx',{type:'grass',a});if(a.act==='splash'&&rand()<dt*2)onEvent('fx',{type:'splash',a});if(a.act==='sparkle'&&rand()<dt*3)onEvent('fx',{type:'sparkle',a});if(a.timer<=0)decide(a)}}
+   if(a.k===3&&a.prog<1&&rand()<dt*2)onEvent('fx',{type:'sparkle',a});
+  }
+  if(dirty){dirty=false;list.forEach(penCheck)}
+  else if((checkT-=dt)<=0&&list.length){checkT=.4;penCheck(list[checkI++%list.length])}
+  if((spawnT-=dt)<=0){spawnT=16+rand()*20;if(wild()<4&&list.filter(a=>!a.gone).length<18)spawnEdge()}
+ }
+ // where to draw an animal right now: feet position, heading, and pose numbers
+ function pose(a){const t=a.prog,x=a.fx+(a.x-a.fx)*t,z=a.fz+(a.z-a.fz)*t,wet=(X,Y,Z)=>cell(X,Y,Z)===WATER?.42:0;
+  let y=a.fy+(a.y-a.fy)*t+wet(a.fx,a.fy,a.fz)*(1-t)+wet(a.x,a.y,a.z)*t;if(a.fy!==a.y)y+=Math.sin(t*Math.PI)*.35;
+  if(a.hop>0)y+=Math.sin(a.hop/.45*Math.PI)*.35;return{x:x+.5,y,z:z+.5,moving:t<1,dx:a.x-a.fx,dz:a.z-a.fz}}
+ return{list,update,pose,changed(){dirty=true},
+  tap(a){a.stay=25;a.hop=.45;a.path=[];a.act='';a.timer=.3;if(!a.pen){a.leaving=false;a.life=Math.max(a.life,40)}onEvent('fx',{type:'heart',a})},
+  occupied:(x,y,z)=>list.some(a=>!a.gone&&(a.x===x&&a.y===y&&a.z===z||a.prog<1&&a.fx===x&&a.fy===y&&a.fz===z)),
+  save:()=>list.filter(a=>a.pen&&!a.gone).slice(0,24).map(a=>[a.k,a.x,a.y,a.z]),
+  _stand:stand,_bfs:bfs,_spawnEdge:spawnEdge,_ni:ni}
+}

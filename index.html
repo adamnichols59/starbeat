@@ -522,7 +522,7 @@ html.building,html.building body{overflow:hidden;height:100%}
     <button class="name" id="bName" aria-label="Rename world">World</button>
     <span class="pill" title="Blocks left"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" fill="#4a3326" stroke="#2fe6ff" stroke-width="1.5"/><rect x="1" y="1" width="14" height="5" fill="#2fae6a"/></svg><span id="bBank">0</span></span>
   </div>
-  <div id="bView"><div class="bstars"></div><div class="bhelp" id="bHelp">Drag to turn. Pinch to zoom. Two fingers to slide.<br>Tap to place a block.</div><div class="btoast" id="bToast"></div></div>
+  <div id="bView"><div class="bstars"></div><div class="bhelp" id="bHelp">Drag to turn. Pinch to zoom. Two fingers to slide.<br>Tap to place a block.<br>Tap an animal and it waits. Fence it in to keep it.</div><div class="btoast" id="bToast"></div></div>
   <div class="bfoot">
     <div class="btools">
       <button class="btn sel" id="bPlace" aria-pressed="true">Build</button>
@@ -589,11 +589,16 @@ const tierPts=t=>600*t*(t+1);
 function rankOf(p){let t=0;while(t<18&&p>=tierPts(t+1))t++;const r=Math.min(6,Math.floor(t/3)),sub=t>=18?'':['I','II','III'][t%3];return{t,name:RANKS[r]+(sub?' '+sub:''),col:RCOL[r],lo:tierPts(t),hi:t>=18?null:tierPts(t+1)}}
 function rankSvg(c){return`<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2l12 5v9c0 7-5 12-12 14C9 28 4 23 4 16V7z" fill="${c}" stroke="#fff" stroke-width="1.5"/><path d="M10 13l6 4 6-4M10 18l6 4 6-4" stroke="#14102e" stroke-width="2.4" fill="none" stroke-linejoin="round"/></svg>`}
 
+// World v2 (Dec 2026): the island grew from 32 to 48 blocks across and 8 layers deep. Older worlds move into its middle:
+// every coordinate letter shifts up 8. v2 strings start with WHDR. Penned animals are saved as [kind,x,y,z].
+const WAL='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_',WHDR='.v2.';
+function wUp(d){if(!d||d.startsWith(WHDR))return d||'';let s=WHDR;for(let i=0;i+3<d.length;i+=4){const a=WAL.indexOf(d[i]),b=WAL.indexOf(d[i+1]),c=WAL.indexOf(d[i+2]),t=WAL.indexOf(d[i+3]);if(a<0||b<0||c<0||t<0||a>31||c>31)continue;s+=WAL[a+8]+WAL[b+8]+WAL[c+8]+WAL[t]}return s}
+function wPens(a){return Array.isArray(a)?a.filter(p=>Array.isArray(p)&&p.length===4&&p.every(Number.isInteger)&&p[0]>=0&&p[0]<4).slice(0,24):[]}
 function fresh(){return{v:3,name:'',facts:{},blocks:0,earned:0,worlds:[],types:[...START_TYPES],rounds:0,kittens:{mochi:{xp:0}},active:'mochi',eggs:0,built:[],unlocked:4,pts:0,bestQuest:0,bestBlitz:0,streak:{days:0,last:''},flDays:[],settings:{sound:true,music:true,read:false,fast:3,focus:[]},history:[],updatedAt:0}}
 function migrate(o){const f=fresh();if(!o||typeof o!=='object'||!o.facts)return f;const s={...f,...o,streak:{...f.streak,...(o.streak||{})},settings:{...f.settings,...(o.settings||{})}};
   // v3: blocks now build 3D worlds. Unspent blocks carry over as-is; island buildings stay on the island.
   s.blocks=Math.max(0,Math.floor(+s.blocks||0));
-  s.worlds=Array.isArray(s.worlds)?s.worlds.filter(w=>w&&typeof w.d==='string'&&w.d.length%4===0).slice(0,MAX_WORLDS).map(w=>({id:String(w.id||Math.random().toString(36).slice(2,9)),name:String(w.name||'World').slice(0,24),c:+w.c||0,u:+w.u||0,d:w.d})):[];
+  s.worlds=Array.isArray(s.worlds)?s.worlds.filter(w=>w&&typeof w.d==='string'&&w.d.length%4===0).slice(0,MAX_WORLDS).map(w=>({id:String(w.id||Math.random().toString(36).slice(2,9)),name:String(w.name||'World').slice(0,24),c:+w.c||0,u:+w.u||0,d:wUp(w.d),a:wPens(w.a)})):[];
   s.flDays=Array.isArray(s.flDays)?[...new Set(s.flDays.filter(d=>typeof d==='string'))].slice(-10):[];
   s.types=[...new Set([...START_TYPES,...(Array.isArray(s.types)?s.types.filter(t=>Number.isInteger(t)&&t>=0&&t<BTYPES.length):[])])].sort((a,b)=>a-b);
   addTrendData(s,o);
@@ -741,6 +746,7 @@ function sfx(kind,n=0){if(!S.settings.sound||!ac())return;
   if(kind==='place'){tone(76,.05,'square',.04);noise(.05,.05)}
   if(kind==='remove'){tone(60,.06,'square',.04);noise(.07,.04)}
   if(kind==='unlock'){[72,76,79,84].forEach((m,i)=>tone(m,.1,'square',.05,i*.07))}
+  if(kind==='pet'){const b=[79,72,64,84][n]||76;tone(b,.08,'triangle',.06);tone(b+4,.1,'triangle',.05,.07);tone(b+7,.12,'triangle',.04,.14)}
   if(kind==='hatch'){[57,64,69,72,76,81].forEach((m,i)=>tone(m,.12,'square',.06,i*.07))}
 }
 let musT=null,musStep=0,musGain=null;
@@ -982,7 +988,9 @@ function showDen(){
 }
 /* ---------- block worlds ---------- */
 let BL=null,BLP=null;
-function loadBlocks(){return BLP=BLP||import('./blocks.js').then(m=>BL=m).catch(e=>{BLP=null;throw e})}
+// MODV: bump when blocks.js or builder.js change, so phones fetch the new pair instead of an old cached one
+const MODV='w2';
+function loadBlocks(){return BLP=BLP||import(`./blocks.js?v=${MODV}`).then(m=>BL=m).catch(e=>{BLP=null;throw e})}
 loadBlocks().catch(()=>{});
 const BLOCK_ICON='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="1" y="1" width="14" height="14" fill="#4a3326" stroke="#2fe6ff" stroke-width="1.5"/><rect x="1" y="1" width="14" height="5" fill="#2fae6a"/></svg>');
 const swCache={};function swatchOf(t){if(swCache[t])return swCache[t];if(!BL)return BLOCK_ICON;return swCache[t]=BL.swatch(t)}
@@ -1000,7 +1008,8 @@ function checkTypes(){const out=[];BTYPES.forEach((b,i)=>{if(!b.need||S.types.in
 const THUMBS='starbeat.thumbs';
 function thumbs(){try{return JSON.parse(localStorage.getItem(THUMBS)||'{}')}catch(e){return{}}}
 function setThumb(id,url){const t=thumbs();if(url)t[id]=url;else delete t[id];try{localStorage.setItem(THUMBS,JSON.stringify(t))}catch(e){}}
-const wCount=w=>w.d.length/4;
+const wCount=w=>{let n=0;for(let i=w.d.startsWith(WHDR)?4:0;i+3<w.d.length;i+=4)if(w.d[i+3]!=='_')n++;return n};// '_' marks dug-out ground
+const wAnimals=w=>Array.isArray(w.a)?w.a.length:0;
 function fmtWhen(t){if(!t)return'';const d=new Date(t);return d.toLocaleDateString(undefined,{month:'short',day:'numeric'})}
 function showIsland(){
   show('island');checkTypes();
@@ -1008,7 +1017,7 @@ function showIsland(){
   $('#wLine').textContent=`You have ${fmt(S.blocks)} block${S.blocks===1?'':'s'} to build with${placed?`, and ${fmt(placed)} placed in your worlds`:''}. Every right answer earns blocks, and fast answers earn extra. Take a block out of a world, or delete a world, and those blocks come back to you.`;
   const th=thumbs();let cards='';
   for(let i=0;i<MAX_WORLDS;i++){const w=S.worlds[i];
-    cards+=w?`<div class="wcard"><div class="thumb">${th[w.id]?`<img src="${th[w.id]}" alt="">`:`<img src="${BLOCK_ICON}" alt="" style="width:48px;height:48px;image-rendering:pixelated">`}</div><h3>${esc(w.name)}</h3><div class="small muted">${fmt(wCount(w))} block${wCount(w)===1?'':'s'}${w.u?` · last built ${fmtWhen(w.u)}`:''}</div><div class="row"><button class="btn cyan" data-wopen="${w.id}">Continue</button><button class="btn small danger" data-wdel="${w.id}">Delete</button></div></div>`
+    cards+=w?`<div class="wcard"><div class="thumb">${th[w.id]?`<img src="${th[w.id]}" alt="">`:`<img src="${BLOCK_ICON}" alt="" style="width:48px;height:48px;image-rendering:pixelated">`}</div><h3>${esc(w.name)}</h3><div class="small muted">${fmt(wCount(w))} block${wCount(w)===1?'':'s'}${wAnimals(w)?` · ${wAnimals(w)} animal${wAnimals(w)===1?'':'s'}`:''}${w.u?` · last built ${fmtWhen(w.u)}`:''}</div><div class="row"><button class="btn cyan" data-wopen="${w.id}">Continue</button><button class="btn small danger" data-wdel="${w.id}">Delete</button></div></div>`
       :`<div class="wcard"><div class="thumb empty">Empty slot</div><h3>World ${i+1}</h3><div class="small muted">Start fresh on a new island.</div><div class="row"><button class="btn pink" data-wnew="1">New world</button></div></div>`}
   $('#worlds').innerHTML=cards;
   $('#bColHead').textContent=`Block collection: ${S.types.length} of ${BTYPES.length}`;
@@ -1027,14 +1036,15 @@ function bHot(){const ts=S.types.filter(t=>t<BTYPES.length);if(!ts.includes(bTyp
   $('#bHot').innerHTML=ts.map(t=>`<button class="hslot ${t===bType?'sel':''} ${BTYPES[t].top?'nova':BTYPES[t].special?'spec':''}" data-btype="${t}" aria-label="${esc(BTYPES[t].name)}"><img src="${swatchOf(t)}" alt=""></button>`).join('')+(locked?`<button class="hslot more" data-bmore="1">${locked} more to unlock</button>`:'');
   $('#bTypeName').textContent=BTYPES[bType].name;B&&B.setType(bType)}
 function bTool(t){B&&B.setTool(t);$('#bPlace').classList.toggle('sel',t==='place');$('#bRemove').classList.toggle('sel',t==='remove');$('#bPlace').setAttribute('aria-pressed',t==='place');$('#bRemove').setAttribute('aria-pressed',t==='remove')}
-function bFlush(){clearTimeout(bSaveT);bSaveT=0;save()}
+function bFlush(){clearTimeout(bSaveT);bSaveT=0;if(B&&BW)BW.a=B.animals();save()}
 async function openWorld(id){
   const w=S.worlds.find(x=>x.id===id);if(!w)return;
-  let mod;try{await loadBlocks();mod=await import('./builder.js')}catch(e){modal('The builder did not load','<p>Connect to the internet once so the builder can download, then it works offline.</p>',[{t:'OK'}]);return}
+  let mod;try{await loadBlocks();mod=await import(`./builder.js?v=${MODV}`)}catch(e){modal('The builder did not load','<p>Connect to the internet once so the builder can download, then it works offline.</p>',[{t:'OK'}]);return}
   BW=w;sfx('tap');musicOff();
   $('#builder').classList.add('on');document.documentElement.classList.add('building');
   $('#bName').textContent=w.name;const help=$('#bHelp');help.style.opacity=1;clearTimeout(bHelpT);bHelpT=setTimeout(()=>help.style.opacity=0,7000);
-  try{B=mod.createBuilder($('#bView'),{blocks:w.d,
+  try{B=mod.createBuilder($('#bView'),{blocks:w.d,animals:w.a||[],
+    onAnimals:a=>{if(!BW)return;BW.a=a;clearTimeout(bSaveT);bSaveT=setTimeout(bFlush,700)},
     onPlace:()=>{if(S.blocks<=0)return false;S.blocks--;bBank();refreshTop();help.style.opacity=0;return true},
     onRemove:()=>{S.blocks++;bBank();refreshTop()},
     onChange:d=>{if(!BW)return;BW.d=d;BW.u=Date.now();bBank();clearTimeout(bSaveT);bSaveT=setTimeout(bFlush,700)},
@@ -1043,7 +1053,7 @@ async function openWorld(id){
   bTool('place');bHot();bBank();
 }
 function closeWorld(silent){
-  if(B){if(BW){const t=B.snapshot();if(t)setThumb(BW.id,t)}B.dispose();B=null}
+  if(B){if(BW){const t=B.snapshot();if(t)setThumb(BW.id,t);BW.a=B.animals()}B.dispose();B=null}
   if(bSaveT||BW)bFlush();BW=null;
   $('#builder').classList.remove('on');document.documentElement.classList.remove('building');
   if(!silent)showIsland();
