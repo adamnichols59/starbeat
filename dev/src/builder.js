@@ -52,7 +52,14 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
  function build(){
   const A={p:[],u:[],c:[],i:[]},B={p:[],u:[],c:[],i:[]};
   for(const n in anims)anims[n].D={p:[],u:[],c:[],i:[]};
-  const emit=(x,y,z,t)=>{const L=lookOf(t),low=t===WATER&&cell(x,y+1,z)!==WATER?.15:0;
+  // a fence: a post, with two rails reaching toward each fence or solid block beside it
+  const box=(D,x,y,z,b,tile)=>{const[tx,ty]=ATLAS.pos[tile],u0=(tx+.02)/AW,u1=(tx+TS-.02)/AW,v0=1-(ty+TS-.02)/AH,v1=1-(ty+.02)/AH;
+   for(const f of FACES){const base=D.p.length/3;f.v.forEach((v,j)=>{D.p.push(x+b[0]+v[0]*(b[3]-b[0]),y+b[1]+v[1]*(b[4]-b[1]),z+b[2]+v[2]*(b[5]-b[2]));D.u.push(...[[u0,v0],[u1,v0],[u1,v1],[u0,v1]][j]);D.c.push(f.s,f.s,f.s)});D.i.push(base,base+1,base+2,base,base+2,base+3)}};
+  const joins=t=>t>=0&&t!==WATER&&(LOOKS[t]&&LOOKS[t].fence||!lookOf(t).see);
+  const fence=(x,y,z,L)=>{const tile=L.t[0];box(A,x,y,z,[.38,0,.38,.62,1,.62],tile);
+   for(const[dx,dz]of[[1,0],[-1,0],[0,1],[0,-1]]){if(!joins(cell(x+dx,y,z+dz)))continue;for(const[y0,y1]of[[.32,.47],[.72,.87]]){
+    const b=dx?[dx>0?.62:0,y0,.45,dx>0?1:.38,y1,.55]:[.45,y0,dz>0?.62:0,.55,y1,dz>0?1:.38];box(A,x,y,z,b,tile)}}};
+  const emit=(x,y,z,t)=>{const L=lookOf(t),low=t===WATER&&cell(x,y+1,z)!==WATER?.15:0;if(L.fence){fence(x,y,z,L);return}
    for(const f of FACES){const nt=cell(x+f.n[0],y+f.n[1],z+f.n[2]);
     if(nt>=0){if(!lookOf(nt).see||nt===t)continue}
     const an=L.anim&&anims[L.anim],D=an?an.D:L.see?B:A,base=D.p.length/3,name=L.t[Math.min(f.slot,L.t.length-1)],[tx,ty]=ATLAS.pos[name];
@@ -110,7 +117,7 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
   const c=cell(x,y,z);if(c!==-1&&c!==WATER)return false;
   if(herd&&herd.occupied(x,y,z)){onNotice('An animal is standing there.');return false}
   if(mode==='player'&&inPlayer(x,y,z)){onNotice('That is where you are.');return false}
-  if(!onPlace()){onNotice('Out of blocks. Play a round to earn more.');return false}
+  const cost=(LOOKS[t]&&LOOKS[t].cost)||1;if(!onPlace(cost)){onNotice(cost>1?`A ${t===26?'fence':'block like this'} costs ${cost} blocks. Play a round to earn more.`:'Out of blocks. Play a round to earn more.');return false}
   map.set(K(x,y,z),t);if(y<0)U[gi(x,y,z)]=t;if(!fromUndo)undo.push({a:'add',x,y,z,t});sfx('place');build();flash(x,y,z);save();return true}
  function remove(x,y,z,fromUndo){
   const t=map.get(K(x,y,z));if(t===undefined||t===DUG||t===FLOW)return false;
@@ -194,7 +201,7 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
    const dd=Math.hypot(cx-sx,cy-sy);if(dd<rad&&dd<bd){bd=dd;best=a}}
   return best}
  let lastT=performance.now(),clock=0;
- function animate(){const now=performance.now(),dt=Math.min(.1,(now-lastT)/1000);lastT=now;clock+=dt;herd.update(dt);playerUpdate(dt);flowUpdate(dt);
+ function animate(){const now=performance.now(),dt=Math.min(.1,(now-lastT)/1000);lastT=now;clock+=dt;herd.update(dt);playerUpdate(dt);flowUpdate(dt);weatherUpdate(dt);
   const live=new Set();
   for(const a of herd.list){live.add(a.id);const o=meshFor(a),p=herd.pose(a);
    o.root.position.set(p.x,p.y+(p.moving?Math.abs(Math.sin(a.phase))*.045:0),p.z);
@@ -280,6 +287,26 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
   build();save();return true}
  function flowUpdate(dt){if(!pl.grav)return;if((flowT-=dt)>0)return;flowT=.25;if(flowQuiet>0){flowQuiet--;return}if(!flowStep())flowQuiet=4}
 
+ /* ---------- light and weather ---------- */
+ // light: [r,g,b] multiplier for everything in the world (1,1,1 is the normal bright look). weather: 'rain', 'snow' or ''.
+ // amount 0..1. storm adds lightning flashes. Rain and snow fall around the camera, drawn as short lines.
+ let env={light:[1,1,1],weather:'',amount:0,storm:false},flashT=0,nextFlash=6;
+ const ND=420,dropP=new Float32Array(ND*6),dropV=new Float32Array(ND),dropG=new BufferGeometry();dropG.setAttribute('position',new BufferAttribute(dropP,3));
+ const dropM=new LineBasicMaterial({color:0xbfe3ff,transparent:true,opacity:.6}),drops=new LineSegments(dropG,dropM);drops.visible=false;drops.frustumCulled=false;scene.add(drops);
+ const resetDrop=(i,top)=>{const t=controls.target,j=i*6,x=t.x+(Math.random()-.5)*30,z=t.z+(Math.random()-.5)*30,y=t.y+(top?14:Math.random()*16)-2;dropP[j]=dropP[j+3]=x;dropP[j+2]=dropP[j+5]=z;dropP[j+1]=y;dropV[i]=.6+Math.random()*.4};
+ for(let i=0;i<ND;i++)resetDrop(i,false);
+ const allMats=()=>[solidMat,seeMat,aMat,...Object.values(anims).map(a=>a.mesh.material)];
+ function applyLight(boost=0){const[r,g,b]=env.light;for(const m of allMats())m.color.setRGB(Math.min(1.6,r+boost),Math.min(1.6,g+boost),Math.min(1.6,b+boost));need=true}
+ function setEnv(e){env={...env,...e};applyLight();drops.visible=!!env.weather&&env.amount>0;const snow=env.weather==='snow';dropM.color.setRGB(snow?1:.75,snow?1:.88,1);dropM.opacity=snow?.9:.55}
+ function weatherUpdate(dt){if(!drops.visible)return;const snow=env.weather==='snow',n=Math.round(ND*Math.min(1,.25+env.amount)),fall=snow?1.6:14,len=snow?.09:.7,t=controls.target;
+  for(let i=0;i<ND;i++){const j=i*6;if(i>=n){dropP[j+1]=dropP[j+4]=-999;continue}if(dropP[j+1]<-500)resetDrop(i,true);
+   dropP[j+1]-=fall*dropV[i]*dt;if(snow){const w=Math.sin(clock*1.3+i)*.4*dt;dropP[j]+=w;dropP[j+2]+=w*.6}
+   dropP[j+3]=dropP[j]+(snow?.03:0);dropP[j+5]=dropP[j+2];dropP[j+4]=dropP[j+1]+len;
+   if(dropP[j+1]<t.y-4||Math.abs(dropP[j]-t.x)>16||Math.abs(dropP[j+2]-t.z)>16)resetDrop(i,true)}
+  dropG.attributes.position.needsUpdate=true;
+  if(env.storm){if(flashT>0){flashT-=dt;applyLight(flashT>0?.9:0)}else if((nextFlash-=dt)<=0){nextFlash=7+Math.random()*14;flashT=.12;onNotice&&sfx('storm')}}
+  need=true}
+
  const ro=new ResizeObserver(size);ro.observe(el);size();setMode(mode);
  function loop(){if(!alive)return;raf=requestAnimationFrame(loop);if(document.hidden){lastT=performance.now();return}controls.update();animate();
   if(mark.visible){const a=(performance.now()-markT)/600;if(a>=1)mark.visible=false;else mark.material.opacity=.9*(1-a);need=true}
@@ -289,12 +316,12 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
  return{
   setTool(t){tool=t},setType(t){type=t},count,
   // player controls: stick x right, y forward (-1..1); lift 1 up or jump, -1 down; gravity on walks, off flies
-  stick(x,y){stick.x=x;stick.y=y},lift(v){lift=v},jump(){jumpQ=true},view(m){if(m===undefined)return mode;setMode(m);return mode},gravity(on){if(on===undefined)return pl.grav;pl.grav=!!on;pl.vy=0;flowT=0;flowQuiet=0;return pl.grav},_pl:pl,animals:()=>herd.save(),pens:()=>herd.pens(),feed(n){const r=herd.feed(n);if(r.fed){sfx('pet',0);onAnimals(herd.save())}need=true;return r},
+  stick(x,y){stick.x=x;stick.y=y},lift(v){lift=v},jump(){jumpQ=true},view(m){if(m===undefined)return mode;setMode(m);return mode},setEnv,gravity(on){if(on===undefined)return pl.grav;pl.grav=!!on;pl.vy=0;flowT=0;flowQuiet=0;return pl.grav},_pl:pl,animals:()=>herd.save(),pens:()=>herd.pens(),feed(n){const r=herd.feed(n);if(r.fed){sfx('pet',0);onAnimals(herd.save())}need=true;return r},
   undo(){const u=undo.pop();if(!u)return false;if(u.a==='dig')undig(u.x,u.y,u.z);else if(u.a==='add')remove(u.x,u.y,u.z,true);else if(!place(u.x,u.y,u.z,u.t,true))undo.push(u);return true},
   canUndo:()=>undo.length>0,
   recenter:home,
   snapshot(){try{renderer.render(scene,camera);const c=document.createElement('canvas');c.width=192;c.height=120;const x=c.getContext('2d');const s=cvs,ar=s.width/s.height,w=ar>1.6?s.height*1.6:s.width,h=w/1.6;x.fillStyle='#1d1546';x.fillRect(0,0,192,120);x.drawImage(s,(s.width-w)/2,(s.height-h)/2,w,h,0,0,192,120);return c.toDataURL('image/jpeg',.7)}catch(e){return''}},
-  dispose(){alive=false;cancelAnimationFrame(raf);ro.disconnect();controls.dispose();removeEventListener('pointerup',pu);removeEventListener('pointercancel',pc);solid.geometry.dispose();see.geometry.dispose();tex.dispose();for(const n in anims){const a=anims[n];a.mesh.geometry.dispose();a.mesh.material.dispose();a.tex.dispose()}pRoot.geometry.dispose();pHead.geometry.dispose();pLimbs.forEach(m=>m.geometry.dispose());KG.forEach(k=>{k.body.dispose();k.head.dispose();k.legs.forEach(l=>l.g.dispose())});shGeo.dispose();shMat.dispose();aMat.dispose();fxG.forEach(g=>g.dispose());fxT.dispose();parts.forEach(q=>q.m.material.dispose());renderer.dispose();try{renderer.forceContextLoss()}catch(e){}cvs.remove()},
+  dispose(){alive=false;cancelAnimationFrame(raf);ro.disconnect();controls.dispose();removeEventListener('pointerup',pu);removeEventListener('pointercancel',pc);solid.geometry.dispose();see.geometry.dispose();tex.dispose();for(const n in anims){const a=anims[n];a.mesh.geometry.dispose();a.mesh.material.dispose();a.tex.dispose()}pRoot.geometry.dispose();dropG.dispose();dropM.dispose();pHead.geometry.dispose();pLimbs.forEach(m=>m.geometry.dispose());KG.forEach(k=>{k.body.dispose();k.head.dispose();k.legs.forEach(l=>l.g.dispose())});shGeo.dispose();shMat.dispose();aMat.dispose();fxG.forEach(g=>g.dispose());fxT.dispose();parts.forEach(q=>q.m.material.dispose());renderer.dispose();try{renderer.forceContextLoss()}catch(e){}cvs.remove()},
   _pick:pick,_tap:tap,_cam:camera,_controls:controls,_herd:herd,_cell:cell,_animate:animate,
  };
 }

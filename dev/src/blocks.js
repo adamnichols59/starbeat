@@ -88,6 +88,8 @@ const TILES={
  galaxy:c=>{P.noise(c,'#140f3a',['#21185a','#0c0826','#2c1f72'],90,79);const cx=8,cy=8;for(let i=0;i<46;i++){const a=i*.42,r=i*.15;const x=Math.round(cx+Math.cos(a)*r),y=Math.round(cy+Math.sin(a)*r*.8);if(x<0||x>15||y<0||y>15)continue;c.fillStyle=i<8?'#ffffff':i%3?'#c77dff':'#ff7ab8';c.fillRect(x,y,1,1)}c.fillStyle='#ffffff';[[1,2],[14,1],[13,13],[2,14]].forEach(([x,y])=>c.fillRect(x,y,1,1))},
  comet:c=>{c.fillStyle='#0e1430';c.fillRect(0,0,16,16);for(let i=0;i<11;i++){const x=3+i,y=12-i;c.fillStyle=i<4?'#2fe6ff':i<8?'#8ff3ff':'#e9fdff';c.fillRect(x-1,y,2,1);if(i>3){c.fillStyle='rgba(47,230,255,.45)';c.fillRect(x-2,y+1,1,1)}}c.fillStyle='#ffffff';c.fillRect(12,1,3,3);c.fillStyle='#ffe14a';c.fillRect(13,2,1,1);c.fillStyle='#ffffff';[[2,3],[6,14],[14,9]].forEach(([x,y])=>c.fillRect(x,y,1,1))},
  supernova:c=>ANIM.supernova(c,0),
+ fenceWood:c=>{c.fillStyle='#b98a55';c.fillRect(0,0,16,16);const R=rnd(89);for(let i=0;i<22;i++){c.fillStyle=R()<.5?'#a3773f':'#c99d66';c.fillRect(Math.floor(R()*16),Math.floor(R()*16),1,3)}c.fillStyle='#8a6232';c.fillRect(0,0,16,1);c.fillRect(0,15,16,1)},
+ fenceIcon:c=>{c.clearRect(0,0,16,16);c.fillStyle='#b98a55';c.fillRect(2,2,3,14);c.fillRect(11,2,3,14);c.fillRect(0,5,16,2);c.fillRect(0,10,16,2);c.fillStyle='#8a6232';c.fillRect(2,2,3,1);c.fillRect(11,2,3,1);c.fillRect(0,7,16,1);c.fillRect(0,12,16,1)},
  water:c=>{c.clearRect(0,0,16,16);c.fillStyle='rgba(56,150,235,.55)';c.fillRect(0,0,16,16);const R=rnd(83);for(let i=0;i<14;i++){c.fillStyle=R()<.5?'rgba(150,225,255,.7)':'rgba(30,110,200,.6)';const x=Math.floor(R()*14),y=Math.floor(R()*16);c.fillRect(x,y,2+Math.floor(R()*2),1)}},
  aurora:c=>{const cols=['#2fe6ff','#6dff9e','#ffd23f','#ff3d9a','#9b3dff'];for(let y=0;y<16;y++)for(let x=0;x<16;x++){c.fillStyle=cols[Math.floor(((x+y)/32*5+ (x%4===0?.3:0)))%5];c.fillRect(x,y,1,1)}c.fillStyle='rgba(255,255,255,.6)';c.fillRect(0,0,16,1);c.fillRect(0,0,1,16)},
 };
@@ -96,7 +98,8 @@ export const LOOKS=[
  {t:['grassTop','grassSide','dirt']},{t:['dirt']},{t:['stone']},{t:['planks']},{t:['brick']},{t:['sand']},{t:['leaves']},
  {t:['glass'],see:1},{t:['logTop','logSide','logTop']},{t:['snowTop','snowSide','dirt']},{t:['ice']},
  {t:['neonPink'],glow:1},{t:['neonCyan'],glow:1},{t:['gold']},{t:['crystal'],glow:1},{t:['ember'],glow:1},{t:['shadow']},{t:['star'],glow:1},{t:['aurora'],glow:1},
- {t:['moonstone']},{t:['coral']},{t:['thunder'],glow:1},{t:['roseQuartz']},{t:['galaxy'],glow:1},{t:['comet'],glow:1},{t:['supernova'],glow:1,anim:'supernova'}];
+ {t:['moonstone']},{t:['coral']},{t:['thunder'],glow:1},{t:['roseQuartz']},{t:['galaxy'],glow:1},{t:['comet'],glow:1},{t:['supernova'],glow:1,anim:'supernova'},
+ {t:['fenceWood'],see:1,fence:1,cost:2}];// 26 Fence: posts and rails drawn by the builder, costs 2 blocks
 export const GROUND_LOOK={t:['meadow','grassSide','dirt']},WATER_LOOK={t:['water'],see:1};
 export const lookOf=t=>t===100?GROUND_LOOK:t===WATER?WATER_LOOK:LOOKS[t]||LOOKS[0];
 TILES.neonPink=TILES.neon('#ff3d9a');TILES.neonCyan=TILES.neon('#2fe6ff');
@@ -106,7 +109,7 @@ function atlas(){const cv=document.createElement('canvas');cv.width=COLS*TS;cv.h
 let ATLAS=null;
 export const TS=16;
 export function getAtlas(){return ATLAS=ATLAS||atlas()}
-export function swatch(id){getAtlas();const L=LOOKS[id]||LOOKS[0],n=L.t[L.t.length>1?1:0],[x,y]=ATLAS.pos[n];const cv=document.createElement('canvas');cv.width=cv.height=16;const c=cv.getContext('2d');if(L.see){c.fillStyle='#3a5a7a';c.fillRect(0,0,16,16)}c.drawImage(ATLAS.cv,x,y,16,16,0,0,16,16);return cv.toDataURL()}
+export function swatch(id){getAtlas();const L=LOOKS[id]||LOOKS[0],n=L.fence?'fenceIcon':L.t[L.t.length>1?1:0],[x,y]=ATLAS.pos[n];const cv=document.createElement('canvas');cv.width=cv.height=16;const c=cv.getContext('2d');if(L.see){c.fillStyle='#3a5a7a';c.fillRect(0,0,16,16)}c.drawImage(ATLAS.cv,x,y,16,16,0,0,16,16);return cv.toDataURL()}
 
 
 /* ---------- animals ---------- */

@@ -16,7 +16,7 @@ export class LineSegments extends Mesh{}
 export class PerspectiveCamera extends Obj{constructor(fov,aspect){super();this.fov=fov;this.aspect=aspect}updateProjectionMatrix(){}}
 export class BufferGeometry{constructor(){this.attributes={};this.index=null}setAttribute(n,a){this.attributes[n]=a}setIndex(i){this.index=i}computeBoundingSphere(){}dispose(){}}
 export class BufferAttribute{constructor(a,n){this.array=a;this.itemSize=n;this.count=a.length/n}}
-export class MeshBasicMaterial{constructor(o){Object.assign(this,o||{})}dispose(){}}
+export class MeshBasicMaterial{constructor(o){this.color={r:1,g:1,b:1,setRGB(r,g,b){this.r=r;this.g=g;this.b=b}};const c=this.color;Object.assign(this,o||{});if(typeof this.color!=='object')this.color=c}dispose(){}}
 export class LineBasicMaterial extends MeshBasicMaterial{}
 export class CanvasTexture{constructor(c){this.image=c}dispose(){}}
 export class EdgesGeometry extends BufferGeometry{}export class BoxGeometry extends BufferGeometry{}

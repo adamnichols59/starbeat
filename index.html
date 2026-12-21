@@ -509,6 +509,7 @@ html.building,html.building body{overflow:hidden;height:100%}
         <div class="field"><label for="fastSel">Speed bonus time (counts as fluent)</label>
           <select id="fastSel"><option value="2">2 seconds</option><option value="3">3 seconds</option><option value="4">4 seconds</option><option value="5">5 seconds</option><option value="6">6 seconds</option></select></div>
         <div class="field"><label for="nameIn">Player name</label><input type="text" id="nameIn" maxlength="20" autocomplete="off"></div>
+        <div class="field"><label for="placeIn">Town for live sky and weather in build mode</label><div class="row" style="gap:8px;flex-wrap:nowrap"><input type="text" id="placeIn" maxlength="60" autocomplete="off" placeholder="Town, state" style="flex:1;min-width:0"><button class="btn small" id="placeBtn">Set</button></div><div class="small muted" id="placeLine"></div></div>
         <label class="toggle"><input type="checkbox" id="readTog"> Read every problem aloud</label>
         <label class="toggle"><input type="checkbox" id="sndTog"> Sound effects</label>
         <label class="toggle"><input type="checkbox" id="musTog"> Music during rounds</label>
@@ -592,8 +593,10 @@ const BTYPES=[ // ids are saved in worlds: only ever add to the end
  {name:'Moonstone',need:['earned',2500],special:1},{name:'Coral',need:['trophies',7],special:1},{name:'Thunder',need:['streak',10],special:1},
  {name:'Rose Quartz',need:['blitz',30],special:1},{name:'Galaxy',need:['rank',15],special:1},{name:'Comet',need:['fluent',45],special:1},
  // the top block: every fact lightning fast, held on 3 different days
- {name:'Supernova',need:['fluency',3],special:1,top:1}];
-const START_TYPES=[0,1,2,3],MAX_WORLDS=3;
+ {name:'Supernova',need:['fluency',3],special:1,top:1},
+ // Fence: posts and rails, costs 2 blocks each, ready from the start
+ {name:'Fence',cost:2}];
+const START_TYPES=[0,1,2,3,26],MAX_WORLDS=3;
 const MONS=['Void Shade','Static Phantom','Hollow Echo','Night Howler','Glitch Wraith','Murk Stalker','Dread Fog'];
 const MONCOL=['#3b2366','#1f3d52','#5a1f3d','#2e2a5a','#25402c','#4a2a22'];
 const RANKS=['Bronze','Silver','Gold','Platinum','Diamond','Master','Legend'];
@@ -612,7 +615,7 @@ function wUp(d){if(!d)return'';if(d.startsWith(WHDR))return d;const v2=d.startsW
   return s+'.'.repeat((4-s.length%4)%4)}
 // [kind,x,y,z,born,fed]: born is 0 for an animal that was grown when penned; times are ms. Older saves have only the first 4.
 function wPens(a){return Array.isArray(a)?a.filter(p=>Array.isArray(p)&&p.length>=4&&p.length<=6&&p.every(Number.isFinite)&&Number.isInteger(p[0])&&p[0]>=0&&p[0]<4).map(p=>p.map(Math.round)).slice(0,40):[]}
-function fresh(){return{v:3,name:'',facts:{},blocks:0,earned:0,feed:0,worlds:[],types:[...START_TYPES],rounds:0,kittens:{mochi:{xp:0}},active:'mochi',eggs:0,built:[],unlocked:4,pts:0,bestQuest:0,bestBlitz:0,streak:{days:0,last:''},flDays:[],settings:{sound:true,music:true,read:false,fast:3,focus:[],grav:false,view:'player'},history:[],updatedAt:0}}
+function fresh(){return{v:3,name:'',facts:{},blocks:0,earned:0,feed:0,worlds:[],types:[...START_TYPES],rounds:0,kittens:{mochi:{xp:0}},active:'mochi',eggs:0,built:[],unlocked:4,pts:0,bestQuest:0,bestBlitz:0,streak:{days:0,last:''},flDays:[],settings:{sound:true,music:true,read:false,fast:3,focus:[],grav:false,view:'player',place:null},history:[],updatedAt:0}}
 function migrate(o){const f=fresh();if(!o||typeof o!=='object'||!o.facts)return f;const s={...f,...o,streak:{...f.streak,...(o.streak||{})},settings:{...f.settings,...(o.settings||{})}};
   // v3: blocks now build 3D worlds. Unspent blocks carry over as-is; island buildings stay on the island.
   s.blocks=Math.max(0,Math.floor(+s.blocks||0));s.feed=Math.max(0,Math.floor(+s.feed||0));
@@ -765,6 +768,7 @@ function sfx(kind,n=0){if(!S.settings.sound||!ac())return;
   if(kind==='remove'){tone(60,.06,'square',.04);noise(.07,.04)}
   if(kind==='unlock'){[72,76,79,84].forEach((m,i)=>tone(m,.1,'square',.05,i*.07))}
   if(kind==='pet'){const b=[79,72,64,84][n]||76;tone(b,.08,'triangle',.06);tone(b+4,.1,'triangle',.05,.07);tone(b+7,.12,'triangle',.04,.14)}
+  if(kind==='storm'){noise(1.2,.07);tone(28,.7,'sawtooth',.035,.05)}
   if(kind==='hatch'){[57,64,69,72,76,81].forEach((m,i)=>tone(m,.12,'square',.06,i*.07))}
 }
 let musT=null,musStep=0,musGain=null;
@@ -1009,7 +1013,7 @@ function showDen(){
 /* ---------- block worlds ---------- */
 let BL=null,BLP=null;
 // MODV: bump when blocks.js or builder.js change, so phones fetch the new pair instead of an old cached one
-const MODV='w10';
+const MODV='w11';
 function loadBlocks(){return BLP=BLP||import(`./blocks.js?v=${MODV}`).then(m=>BL=m).catch(e=>{BLP=null;throw e})}
 loadBlocks().catch(()=>{});
 const BLOCK_ICON='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="1" y="1" width="14" height="14" fill="#4a3326" stroke="#2fe6ff" stroke-width="1.5"/><rect x="1" y="1" width="14" height="5" fill="#2fae6a"/></svg>');
@@ -1028,7 +1032,7 @@ function checkTypes(){const out=[];BTYPES.forEach((b,i)=>{if(!b.need||S.types.in
 const THUMBS='starbeat.thumbs';
 function thumbs(){try{return JSON.parse(localStorage.getItem(THUMBS)||'{}')}catch(e){return{}}}
 function setThumb(id,url){const t=thumbs();if(url)t[id]=url;else delete t[id];try{localStorage.setItem(THUMBS,JSON.stringify(t))}catch(e){}}
-const wCount=w=>{const d=wUp(w.d);let n=0;for(let i=4;i+5<d.length&&d[i]!=='.';i+=6)if(d[i+5]!=='_'&&d[i+5]!=='-')n++;return n};// '_' marks dug-out ground, '-' water that flowed in
+const wCount=w=>{const d=wUp(w.d);let n=0;for(let i=4;i+5<d.length&&d[i]!=='.';i+=6)if(d[i+5]!=='_'&&d[i+5]!=='-')n+=BTYPES[WAL.indexOf(d[i+5])]?.cost||1;return n};// blocks spent: a fence counts 2// '_' marks dug-out ground, '-' water that flowed in
 const wAnimals=w=>Array.isArray(w.a)?w.a.length:0;
 function fmtWhen(t){if(!t)return'';const d=new Date(t);return d.toLocaleDateString(undefined,{month:'short',day:'numeric'})}
 function showIsland(){
@@ -1054,7 +1058,7 @@ function bToast(t){const e=$('#bToast');e.textContent=t;e.classList.add('on');cl
 function bBank(){$('#bBank').textContent=fmt(S.blocks);$('#bUndo').disabled=!B||!B.canUndo();$('#bFeed').hidden=!B||!B.pens();$('#bFeedN').textContent=fmt(S.feed)}
 function bHot(){const ts=S.types.filter(t=>t<BTYPES.length);if(!ts.includes(bType))bType=ts[0]??0;const locked=BTYPES.length-ts.length;
   $('#bHot').innerHTML=ts.map(t=>`<button class="hslot ${t===bType?'sel':''} ${BTYPES[t].top?'nova':BTYPES[t].special?'spec':''}" data-btype="${t}" aria-label="${esc(BTYPES[t].name)}"><img src="${swatchOf(t)}" alt=""></button>`).join('')+(locked?`<button class="hslot more" data-bmore="1">${locked} more to unlock</button>`:'');
-  $('#bTypeName').textContent=BTYPES[bType].name;B&&B.setType(bType)}
+  $('#bTypeName').textContent=BTYPES[bType].name+(BTYPES[bType].cost>1?` (${BTYPES[bType].cost} blocks each)`:'');B&&B.setType(bType)}
 function bTool(t){B&&B.setTool(t);$('#bPlace').classList.toggle('sel',t==='place');$('#bRemove').classList.toggle('sel',t==='remove');$('#bPlace').setAttribute('aria-pressed',t==='place');$('#bRemove').setAttribute('aria-pressed',t==='remove')}
 function bFlush(){clearTimeout(bSaveT);bSaveT=0;if(B&&BW){BW.a=B.animals();BW.at=Date.now()}save()}
 async function openWorld(id){
@@ -1066,17 +1070,17 @@ async function openWorld(id){
   try{B=mod.createBuilder($('#bView'),{blocks:w.d,animals:w.a||[],since:w.at||0,lastEscape:w.esc||0,gravity:!!S.settings.grav,view:S.settings.view==='island'?'island':'player',
     onAnimals:a=>{if(!BW)return;BW.a=a;bBank();clearTimeout(bSaveT);bSaveT=setTimeout(bFlush,700)},
     onEscape:()=>{if(BW)BW.esc=Date.now()},
-    onPlace:()=>{if(S.blocks<=0)return false;S.blocks--;bBank();refreshTop();help.style.opacity=0;return true},
-    onRemove:()=>{S.blocks++;bBank();refreshTop()},
+    onPlace:(c=1)=>{if(S.blocks<c)return false;S.blocks-=c;bBank();refreshTop();help.style.opacity=0;return true},
+    onRemove:t=>{S.blocks+=BTYPES[t]?.cost||1;bBank();refreshTop()},
     onChange:d=>{if(!BW)return;BW.d=d;BW.u=Date.now();bBank();clearTimeout(bSaveT);bSaveT=setTimeout(bFlush,700)},
     onNotice:bToast,sfx})}
   catch(e){console.error('builder',e&&e.stack||e);$('#bView').querySelectorAll('canvas').forEach(c=>c.remove());closeWorld(true);modal('3D is not available here','<p>This device or browser could not start the 3D view.</p>',[{t:'OK'}]);return}
-  bTool('place');bHot();bBank();bGrav();
+  bTool('place');bHot();bBank();bGrav();envStart(true);
 }
 function closeWorld(silent){
   if(B){if(BW){const t=B.snapshot();if(t)setThumb(BW.id,t);BW.a=B.animals();BW.at=Date.now()}B.dispose();B=null}
   if(bSaveT||BW)bFlush();BW=null;
-  $('#builder').classList.remove('on');document.documentElement.classList.remove('building');
+  $('#builder').classList.remove('on');document.documentElement.classList.remove('building');envStop();
   if(!silent)showIsland();
 }
 $('#bDone').onclick=()=>closeWorld();
@@ -1086,7 +1090,7 @@ $('#bUndo').onclick=()=>{if(B&&!B.undo())bToast('Nothing to undo.');bBank()};
 $('#bHome').onclick=()=>{B&&B.recenter();sfx('tap')};
 /* player controls: move stick, up and down (jump with gravity on), gravity switch, keyboard */
 function bViewBtn(){const isl=S.settings.view==='island';$('#bViewSw').textContent=isl?'Character view':'Island view';$('#builder').classList.toggle('isl',isl)}
-$('#bViewSw').onclick=()=>{$('#bViewSw').blur();S.settings.view=S.settings.view==='island'?'player':'island';B&&B.view(S.settings.view);bViewBtn();save();sfx('tap')};
+$('#bViewSw').onclick=()=>{$('#bViewSw').blur();S.settings.view=S.settings.view==='island'?'player':'island';B&&B.view(S.settings.view);bViewBtn();envApply();save();sfx('tap')};
 function bGrav(){bViewBtn();const on=!!S.settings.grav;B&&B.gravity(on);const g=$('#bGrav');g.textContent=on?'Gravity on':'Gravity off';g.setAttribute('aria-pressed',on);$('#bDn').hidden=on;$('#bUp').setAttribute('aria-label',on?'Jump':'Fly up')}
 $('#bGrav').onclick=()=>{$('#bGrav').blur();S.settings.grav=!S.settings.grav;bGrav();save();sfx('tap');bToast(S.settings.grav?'Gravity on. Walk, tap the arrow to jump, and water flows.':'Gravity off. Fly with the arrows. Water stays still.')};
 {const st=$('#bStick'),kn=$('#bKnob');let pid=null;
@@ -1192,6 +1196,51 @@ function showTrend(key){const T=TR[key]&&TR[key]();if(!T)return;sfx('tap');
   const lost=!(S.first&&S.first.ok)&&n?'<p class="small muted" style="margin:6px 0 0">The very first rounds were played before every round was kept, so the earliest bar is the earliest one saved.</p>':'';
   modal(T.title,`<p class="small muted" style="margin:0 0 6px">${T.about} ${n>5?'Shows the first one, then the last 5.':''}</p>${body}<p class="small" style="margin:6px 0 0">${trendLine(T.pts,T.fmt)}</p>${note}${lost}`,[{t:'Close',c:'pink'}])}
 
+/* ---------- live sky and weather (character view) ---------- */
+// The sun's height comes from the clock and the town set in Parents (or the phone's time zone if none is set).
+// Weather comes from Open-Meteo (free, no account) for that town, at most every 15 minutes, and is kept for offline use.
+const WXKEY='starbeat.wx';let envT=0,envLive=false;
+const SIMWX=[0,1,2,61,3,0,71,73,2,0,80,1,3,85,0,95,2];// pretend weather, in order
+function sunAlt(lat,lon,d=new Date()){const r=Math.PI/180,n=(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())-Date.UTC(d.getUTCFullYear(),0,0))/864e5,
+  dec=23.44*Math.sin(r*360/365*(n-81)),B=r*360/365*(n-81),eot=9.87*Math.sin(2*B)-7.53*Math.cos(B)-1.5*Math.sin(B),
+  solar=d.getUTCHours()+d.getUTCMinutes()/60+lon/15+eot/60,H=15*(solar-12);
+  return Math.asin(Math.sin(lat*r)*Math.sin(dec*r)+Math.cos(lat*r)*Math.cos(dec*r)*Math.cos(H*r))/r}
+function wxRead(){try{return JSON.parse(localStorage.getItem(WXKEY)||'null')}catch(e){return null}}
+async function wxFetch(){const p=S.settings.place;if(!p)return null;const old=wxRead();if(old&&old.lat===p.lat&&old.lon===p.lon&&Date.now()-old.t<15*6e4)return old;
+  try{const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&current=weather_code,cloud_cover,temperature_2m&temperature_unit=fahrenheit&timezone=auto`);
+   const j=await r.json(),c=j.current;if(!c)return old;const w={t:Date.now(),lat:p.lat,lon:p.lon,code:c.weather_code,cloud:c.cloud_cover,temp:c.temperature_2m};localStorage.setItem(WXKEY,JSON.stringify(w));return w}catch(e){return old}}
+// weather code -> what falls, how much, how cloudy, and words for the toast
+function wxKind(w){if(!w)return{fall:'',amt:0,cloud:0,storm:false,words:''};const c=w.code,cl=(w.cloud??0)/100;
+  const T={0:['',0,'clear'],1:['',0,'mostly clear'],2:['',0,'partly cloudy'],3:['',0,'cloudy'],45:['',0,'foggy'],48:['',0,'foggy'],51:['rain',.25,'drizzle'],53:['rain',.35,'drizzle'],55:['rain',.45,'drizzle'],56:['rain',.35,'freezing drizzle'],57:['rain',.5,'freezing drizzle'],
+   61:['rain',.4,'light rain'],63:['rain',.65,'rain'],65:['rain',.95,'heavy rain'],66:['rain',.5,'freezing rain'],67:['rain',.8,'freezing rain'],71:['snow',.4,'light snow'],73:['snow',.65,'snow'],75:['snow',.95,'heavy snow'],77:['snow',.3,'snow grains'],
+   80:['rain',.5,'rain showers'],81:['rain',.75,'rain showers'],82:['rain',1,'heavy showers'],85:['snow',.6,'snow showers'],86:['snow',.95,'heavy snow showers'],95:['rain',.9,'thunderstorms'],96:['rain',.9,'thunderstorms'],99:['rain',1,'thunderstorms']}[c]||['',0,''];
+  return{fall:T[0],amt:T[1],cloud:Math.max(cl,T[1]?.85:c===45||c===48?.9:0),storm:c>=95,words:T[2]}}
+const mix=(a,b,t)=>a.map((v,i)=>Math.round(v+(b[i]-v)*Math.max(0,Math.min(1,t)))),hexc=a=>'#'+a.map(v=>v.toString(16).padStart(2,'0')).join(''),rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+function envApply(){if(!B)return;const bd=$('#builder'),st=bd.querySelector('.bstars');
+  if(S.settings.view==='island'){bd.style.background='';if(st)st.style.opacity='';B.setEnv({light:[1,1,1],weather:'',amount:0,storm:false});return}
+  const p=S.settings.place,w=p?wxRead():null,live=!!(w&&w.lat===p.lat&&w.lon===p.lon&&Date.now()-w.t<3*36e5);
+  // live: the town's real sun and weather. otherwise a slow pretend cycle: a 24 minute day and weather that changes every 4 minutes
+  const a=live?sunAlt(p.lat,p.lon):55*Math.sin(Date.now()/(24*6e4)*Math.PI*2)-8,K=wxKind(live?w:{code:SIMWX[Math.floor(Date.now()/(4*6e4))%SIMWX.length],cloud:0});envLive=live;
+  const day=Math.max(0,Math.min(1,(a+4)/12)),dusk=Math.max(0,1-Math.abs(a-.5)/6.5)*(1-K.cloud*.7);// 0 night .. 1 day; warm glow near sunrise and sunset
+  let top=mix(rgb('#0c0a22'),rgb('#3a8ee6'),day),bot=mix(rgb('#1d1546'),rgb('#bfe3ff'),day);
+  bot=mix(bot,rgb('#ff9a6a'),dusk*.8);top=mix(top,rgb('#5b3d8f'),dusk*.4);
+  top=mix(top,day>.3?rgb('#6f7c8c'):rgb('#1b1d2a'),K.cloud*.85);bot=mix(bot,day>.3?rgb('#b9c1ca'):rgb('#2a2c3a'),K.cloud*.85);
+  bd.style.background=`linear-gradient(180deg,${hexc(top)} 0%,${hexc(bot)} 100%)`;if(st)st.style.opacity=String(Math.max(0,(1-day*1.6))*(1-K.cloud));
+  const lv=(.45+.55*day)*(1-.22*K.cloud*day)*(K.fall?.92:1),warm=dusk*.18;
+  B.setEnv({light:[lv*(1+warm*.4),lv*(1-warm*.1)*(day<.2?.95:1),lv*(1-warm*.5)*(day<.2?1.15:1)],weather:K.fall,amount:K.amt,storm:K.storm})}
+async function envStart(first){envStop();envApply();let n=0;envT=setInterval(()=>{envApply();if(S.settings.place&&++n%90===0)wxFetch()},1e4);
+  if(S.settings.place){const w=await wxFetch();if(!B)return;envApply();const K=wxKind(w);if(first&&w&&S.settings.view!=='island'&&K.words)bToast(`${S.settings.place.name} right now: ${K.words}, ${Math.round(w.temp)}°F`)}}
+function envStop(){clearInterval(envT);envT=0;const bd=$('#builder');bd.style.background='';const st=bd.querySelector('.bstars');if(st)st.style.opacity=''}
+const STATES={AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming'};
+function placeLine(){const p=S.settings.place;$('#placeLine').textContent=p?`Using ${p.name}. The build mode sky follows its time of day and weather. If the weather can't be reached, it runs a slow pretend day with changing weather.`:'Not set. The build mode sky runs a slow pretend day with changing weather.';$('#placeIn').value=p?p.name:''}
+$('#placeBtn').onclick=async()=>{const v=$('#placeIn').value.trim();if(!v){S.settings.place=null;save();placeLine();return}
+  const[town,reg]=v.split(',').map(x=>x.trim()),want=reg?(STATES[reg.toUpperCase()]||reg).toLowerCase():'';$('#placeLine').textContent='Looking it up...';
+  try{const r=await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(town)}&count=20&language=en&format=json`),j=await r.json();
+   const hit=(j.results||[]).find(h=>!want||(h.admin1||'').toLowerCase()===want||(h.country||'').toLowerCase()===want)||(!want&&(j.results||[])[0]);
+   if(!hit){$('#placeLine').textContent=`Could not find ${v}. Try the town and state, like Springfield, IL.`;return}
+   S.settings.place={name:`${hit.name}${hit.admin1?', '+hit.admin1:''}`,lat:Math.round(hit.latitude*100)/100,lon:Math.round(hit.longitude*100)/100};localStorage.removeItem(WXKEY);save();placeLine()}
+  catch(e){$('#placeLine').textContent='Could not look that up. Check the internet connection and try again.'}};
+
 /* ---------- parents ---------- */
 let selCell=null;
 function fmtAgo(t){if(!t)return'never';const d=Date.now()-t,m=d/6e4;if(m<2)return'just now';if(m<60)return Math.round(m)+' minutes ago';if(m<1440)return Math.round(m/60)+' hours ago';return Math.round(m/1440)+' days ago'}
@@ -1210,7 +1259,7 @@ function showParents(){
   $('#tricky').innerHTML=tr.length?tr.map(k=>{const[a,b]=k.split('-');return`<span class="chip w">${a} × ${b}</span>`}).join(''):'<span class="small muted">Nothing stands out yet.</span>';
   $('#focus').innerHTML=[...Array(13).keys()].map(i=>`<label><input type="checkbox" value="${i}" ${S.settings.focus.includes(i)?'checked':''}>×${i}</label>`).join('');
   $('#unl').textContent=S.settings.focus.length?`Focusing on: ×${S.settings.focus.join(', ×')}. Clear all to go back to the automatic order.`:`Open now: ×${ORDER.slice(0,S.unlocked).join(', ×')}.`;
-  $('#fastSel').value=String(S.settings.fast);$('#nameIn').value=S.name;$('#readTog').checked=S.settings.read;$('#sndTog').checked=S.settings.sound;$('#musTog').checked=S.settings.music;
+  placeLine();$('#fastSel').value=String(S.settings.fast);$('#nameIn').value=S.name;$('#readTog').checked=S.settings.read;$('#sndTog').checked=S.settings.sound;$('#musTog').checked=S.settings.music;
   if(selCell)cellInfo(...selCell.split('x').map(Number));
 }
 function cellInfo(a,b){const k=fk(a,b),f=S.facts[k],s=status(k);selCell=a+'x'+b;

@@ -21,7 +21,7 @@ globalThis.self=globalThis;
 const el={clientWidth:400,clientHeight:600,appendChild(){},ownerDocument:globalThis.document};
 let errs=[];
 try{
- const m=await import('./builder.js?v=w10');const notes=[];
+ const m=await import('./builder.js?v=w11');const notes=[];
  const b=m.createBuilder(el,{blocks:'AAfDQDQZ',animals:[[0,3,0,3]],onPlace:()=>true,onRemove(){},onChange(){},onNotice:t=>notes.push(t),onAnimals(){},sfx(){}});
  ok(b.count()===2,'real bundle: builder opens a v1 world with 2 blocks');
  for(let i=0;i<200;i++){const r=rafs;rafs=[];r.forEach(f=>{try{f(i*50)}catch(e){errs.push(e.stack)}})}

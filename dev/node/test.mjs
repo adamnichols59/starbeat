@@ -131,3 +131,13 @@ const put=(x,y,z,t)=>{d+=AL[x+24]+AL[y+8]+AL[z+24]+AL[t]};
   a.follow=0;a.stay=0;run(.5);const q3=h7.pose(a);const d0=Math.hypot(p.x-q3.x,p.z-q3.z);p.vx=5;p.x=q3.x-1.8;p.z=q3.z;b7.stick(0,0);
   for(let i=0;i<10;i++){p.vx=5;tick(50)}run(2);const q4=h7.pose(a);ok(Math.hypot(p.x-q4.x,p.z-q4.z)>1.8,'running at it makes it step away: '+Math.hypot(p.x-q4.x,p.z-q4.z).toFixed(1))}
  else ok(true,'no land animal to try');b7.dispose()}
+// the Fence block: 2 blocks each, posts join with rails; live light and weather
+{let bank8=10;const b8=createBuilder(el,{blocks:'',onPlace:(c=1)=>bank8>=c?(bank8-=c,true):false,onRemove:t=>{bank8+=(B.LOOKS[t]&&B.LOOKS[t].cost)||1},onChange(){},onNotice:t=>notes.push(t),sfx(){}});
+ const S8=globalThis.__scene,solidV=()=>S8.children[0].geometry.attributes.position.count;
+ b8.setType(26);b8.setTool('place');aimFrom=[10.5,30,10.5];aimTo=[10.5,-8,10.5];const v0=solidV();b8._tap(1,1);const v1=solidV();
+ ok(b8._cell(10,0,10)===26&&bank8===8,'a fence costs 2 blocks');
+ aimFrom=[11.5,30,10.5];aimTo=[11.5,-8,10.5];b8._tap(1,1);const v2=solidV();ok(v2-v1>v1-v0,'two fences side by side join with rails ('+(v1-v0)+' then '+(v2-v1)+' more corners)');
+ bank8=1;aimFrom=[12.5,30,10.5];aimTo=[12.5,-8,10.5];b8._tap(1,1);ok(b8._cell(12,0,10)===-1&&/costs 2 blocks/.test(notes.at(-1)),'not enough blocks for a fence: '+notes.at(-1));
+ b8.setTool('remove');aimFrom=[11.5,30,10.5];aimTo=[11.5,-8,10.5];b8._tap(1,1);ok(bank8===3,'removing a fence gives both blocks back');
+ b8.setEnv({light:[.5,.55,.7],weather:'snow',amount:.8});for(let i=0;i<40;i++)tick(50);ok(S8.children[0].material.color.r===.5,'night light dims the world');
+ b8.setEnv({weather:'rain',amount:1,storm:true});for(let i=0;i<40;i++)tick(50);ok(true,'rain and storm run');b8.setEnv({light:[1,1,1],weather:''});b8.dispose()}
