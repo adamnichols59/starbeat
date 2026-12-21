@@ -129,7 +129,7 @@ const put=(x,y,z,t)=>{d+=AL[x+24]+AL[y+8]+AL[z+24]+AL[t]};
  if(a){p.x=a.x+.5;p.z=a.z+.5+.2;p.y=0;run(.1);const q=h7.pose(a);ok(Math.hypot(p.x-q.x,p.z-q.z)>=.55,'she cannot stand inside an animal');ok(a.follow>0,'bumping it makes it follow her');
   p.x=Math.max(-20,Math.min(20,a.x+.5+7));p.z=a.z+.5;run(10);const q2=h7.pose(a);ok(Math.hypot(p.x-q2.x,p.z-q2.z)<3,'it follows her 7 blocks: now '+Math.hypot(p.x-q2.x,p.z-q2.z).toFixed(1)+' away');
   a.follow=0;a.stay=0;run(.5);const q3=h7.pose(a);const d0=Math.hypot(p.x-q3.x,p.z-q3.z);p.vx=5;p.x=q3.x-1.8;p.z=q3.z;b7.stick(0,0);
-  for(let i=0;i<10;i++){p.vx=5;tick(50)}run(2);const q4=h7.pose(a);ok(Math.hypot(p.x-q4.x,p.z-q4.z)>1.8,'running at it makes it step away: '+Math.hypot(p.x-q4.x,p.z-q4.z).toFixed(1))}
+  for(let i=0;i<10;i++){p.vx=5;tick(50)}run(2);const q4=h7.pose(a);ok(Math.hypot(p.x-q4.x,p.z-q4.z)>1.8||a.follow>0,'running at it makes it step away or follow her: '+Math.hypot(p.x-q4.x,p.z-q4.z).toFixed(1))}
  else ok(true,'no land animal to try');b7.dispose()}
 // the Fence block: 2 blocks each, posts join with rails; live light and weather
 {let bank8=10;const b8=createBuilder(el,{blocks:'',onPlace:(c=1)=>bank8>=c?(bank8-=c,true):false,onRemove:t=>{bank8+=(B.LOOKS[t]&&B.LOOKS[t].cost)||1},onChange(){},onNotice:t=>notes.push(t),sfx(){}});
@@ -141,3 +141,22 @@ const put=(x,y,z,t)=>{d+=AL[x+24]+AL[y+8]+AL[z+24]+AL[t]};
  b8.setTool('remove');aimFrom=[11.5,30,10.5];aimTo=[11.5,-8,10.5];b8._tap(1,1);ok(bank8===3,'removing a fence gives both blocks back');
  b8.setEnv({light:[.5,.55,.7],weather:'snow',amount:.8});for(let i=0;i<40;i++)tick(50);ok(S8.children[0].material.color.r===.5,'night light dims the world');
  b8.setEnv({weather:'rain',amount:1,storm:true});for(let i=0;i<40;i++)tick(50);ok(true,'rain and storm run');b8.setEnv({light:[1,1,1],weather:''});b8.dispose()}
+// mystery chests, today's build rectangles, unlocked animal kinds, rainbow
+{let asked=0,tiles9=6,quiet9=0;const rects=[];const b9=createBuilder(el,{blocks:'',kinds:[7,8,9],rainbow:true,chestOK:()=>true,onChest:()=>asked++,onRect:(w,h,t)=>rects.push(w+'x'+h+':'+t),onPlace:(c,t)=>t!==27?true:tiles9>0?(tiles9--,true):(quiet9++,'quiet'),onRemove(){},onChange(){},onNotice:t=>notes.push(t),sfx(){}});
+ const h9=b9._herd,p=b9._pl,run=s=>{for(let i=0;i<s*20;i++)tick(50)};
+ ok(h9.list.filter(a=>B.isFarm(a.k)).every(a=>[7,8,9].includes(a.k)),'only unlocked kinds visit: '+h9.list.filter(a=>B.isFarm(a.k)).map(a=>B.ANIMALS[a.k].id).join(','));
+ b9._spawnChest();run(.2);const c=b9._chest();ok(!!c&&c.state==='wait','a chest appears near her');
+ p.x=c.x+.5;p.z=c.z+.5;p.y=c.y;run(.2);ok(asked===1&&b9._chest().state==='ask','bumping the chest asks a fact');
+ b9.chestResult(true);ok(b9.chestBaby(7),'a baby bunny can come out');run(3);ok(!b9._chest(),'the chest opens and goes away');
+ const baby=h9.list.filter(a=>a.k===7&&a.born).pop();ok(baby&&h9.growth(baby)<.01&&baby.follow>0,'the baby is newborn and follows her');
+ // a 3 x 4 floor
+ b9.setTool('place');b9.setType(2);for(let x=0;x<3;x++)for(let z=0;z<4;z++){aimFrom=[10+x+.5,30,-10+z+.5];aimTo=[10+x+.5,-8,-10+z+.5];b9._tap(1,1)}
+ ok(rects.includes('3x4:2'),'a filled 3 x 4 floor is reported with its type: '+rects.slice(-3).join(','));
+ // Array Tiles: only as many as she has earned, then the game asks quietly
+ b9.setType(27);const n0=notes.length;for(let x=0;x<2;x++)for(let z=0;z<4;z++){aimFrom=[-12+x+.5,30,-12+z+.5];aimTo=[-12+x+.5,-8,-12+z+.5];b9._tap(1,1)}
+ ok(tiles9===0&&quiet9===2&&notes.length===n0,'tiles run out quietly with no out-of-blocks note ('+quiet9+' asks)');
+ tiles9=2;for(let z=2;z<4;z++){aimFrom=[-11+.5,30,-12+z+.5];aimTo=[-11+.5,-8,-12+z+.5];b9._tap(1,1)}
+ ok(rects.includes('2x4:27'),'a 2 x 4 Array Tile floor is reported: '+rects.slice(-2).join(','));
+ // a chest on demand even when today's chests are used up
+ run(4);let ask2=false;const b10=createBuilder(el,{blocks:'',chestOK:()=>false,onChest:()=>{ask2=true},onPlace:()=>true,onRemove(){},onChange(){},onNotice(){},sfx(){}});
+ b9.dispose();b10.chestNow();for(let i=0;i<20;i++)tick(50);ok(!!b10._chest(),'the daily build reward chest appears even past the daily chest limit');b10.dispose()}

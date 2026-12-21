@@ -471,6 +471,7 @@ html.building,html.building body{overflow:hidden;height:100%}
   <section class="screen" id="island">
     <div class="row" style="justify-content:space-between;margin-bottom:12px"><h2>Build worlds</h2><button class="btn" data-home>Home</button></div>
     <p class="panel" style="margin:0" id="wLine"></p>
+    <div class="panel small" style="margin:10px 0 0" id="wGoals"></div>
     <div class="wgrid" id="worlds"></div>
     <div class="panel sec">
       <h3 style="font-size:18px" id="bColHead">Block collection</h3>
@@ -538,7 +539,7 @@ html.building,html.building body{overflow:hidden;height:100%}
     <button class="name" id="bName" aria-label="Rename world">World</button>
     <span class="pill" title="Blocks left"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" fill="#4a3326" stroke="#2fe6ff" stroke-width="1.5"/><rect x="1" y="1" width="14" height="5" fill="#2fae6a"/></svg><span id="bBank">0</span></span>
   </div>
-  <div id="bView"><div class="bstars"></div><div class="bhelp" id="bHelp">Drag to look around. Pinch to zoom.<br>Move with the stick, fly with the arrows. Tap to place a block.<br>Bump or tap an animal and it follows you. Lead it into a pen to keep it.</div><div class="btoast" id="bToast"></div><div class="bstick" id="bStick" aria-label="Move"><i id="bKnob"></i></div><div class="bfly"><button class="btn" id="bUp" aria-label="Fly up"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true"><path d="M8 3l6 8H2z" fill="#fff"/></svg></button><button class="btn" id="bDn" aria-label="Fly down"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true"><path d="M8 13l6-8H2z" fill="#fff"/></svg></button></div><div class="bmodes"><button class="btn small" id="bViewSw">Island view</button><button class="btn small" id="bGrav" aria-pressed="false">Gravity off</button></div></div>
+  <div id="bView"><div class="bstars"></div><div class="bhelp" id="bHelp">Drag to look around. Pinch to zoom.<br>Move with the stick, fly with the arrows. Tap to place a block.<br>Bump or tap an animal and it follows you. Lead it into a pen to keep it.</div><div class="btoast" id="bToast"></div><div class="bstick" id="bStick" aria-label="Move"><i id="bKnob"></i></div><div class="bfly"><button class="btn" id="bUp" aria-label="Fly up"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true"><path d="M8 3l6 8H2z" fill="#fff"/></svg></button><button class="btn" id="bDn" aria-label="Fly down"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true"><path d="M8 13l6-8H2z" fill="#fff"/></svg></button></div><div class="bmodes"><button class="btn small" id="bDaily">Today's build</button><button class="btn small" id="bViewSw">Island view</button><button class="btn small" id="bGrav" aria-pressed="false">Gravity off</button></div></div>
   <div class="bfoot">
     <div class="btools">
       <button class="btn sel" id="bPlace" aria-pressed="true">Build</button>
@@ -598,8 +599,10 @@ const BTYPES=[ // ids are saved in worlds: only ever add to the end
  // the top block: every fact lightning fast, held on 3 different days
  {name:'Supernova',need:['fluency',3],special:1,top:1},
  // Fence: posts and rails, costs 2 blocks each, ready from the start
- {name:'Fence',cost:2}];
-const START_TYPES=[0,1,2,3,26],MAX_WORLDS=3;
+ {name:'Fence',cost:2},
+ // Array Tile: only from today's build, placed from its own stack (S.tiles)
+ {name:'Array Tile',cost:0,tile:1}];
+const START_TYPES=[0,1,2,3,26,27],MAX_WORLDS=3;
 const MONS=['Void Shade','Static Phantom','Hollow Echo','Night Howler','Glitch Wraith','Murk Stalker','Dread Fog'];
 const MONCOL=['#3b2366','#1f3d52','#5a1f3d','#2e2a5a','#25402c','#4a2a22'];
 const RANKS=['Bronze','Silver','Gold','Platinum','Diamond','Master','Legend'];
@@ -617,11 +620,12 @@ function wUp(d){if(!d)return'';if(d.startsWith(WHDR))return d;const v2=d.startsW
    const x=a-off+WHALF,y=b-yo+8,z=c-off+WHALF;if(x<0||x>=2*WHALF||z<0||z>=2*WHALF||y<0||y>=40)continue;s+=WAL[x>>6]+WAL[x&63]+WAL[y]+WAL[z>>6]+WAL[z&63]+WAL[t]}
   return s+'.'.repeat((4-s.length%4)%4)}
 // [kind,x,y,z,born,fed]: born is 0 for an animal that was grown when penned; times are ms. Older saves have only the first 4.
-function wPens(a){return Array.isArray(a)?a.filter(p=>Array.isArray(p)&&p.length>=4&&p.length<=6&&p.every(Number.isFinite)&&Number.isInteger(p[0])&&p[0]>=0&&p[0]<4).map(p=>p.map(Math.round)).slice(0,40):[]}
-function fresh(){return{v:3,name:'',facts:{},blocks:0,earned:0,feed:0,worlds:[],types:[...START_TYPES],rounds:0,kittens:{mochi:{xp:0}},active:'mochi',eggs:0,built:[],unlocked:4,pts:0,bestQuest:0,bestBlitz:0,streak:{days:0,last:''},flDays:[],settings:{sound:true,music:true,read:false,fast:3,focus:[],grav:false,view:'player',place:null},history:[],updatedAt:0}}
+function wPens(a){return Array.isArray(a)?a.filter(p=>Array.isArray(p)&&p.length>=4&&p.length<=6&&p.every(Number.isFinite)&&[0,1,2,3,7,8,9].includes(p[0])).map(p=>p.map(Math.round)).slice(0,40):[]}
+function fresh(){return{v:3,name:'',facts:{},blocks:0,earned:0,feed:0,tiles:0,dailyStreak:null,dailyDone:0,daily:null,chests:{day:'',n:0},rainbow:'',animalKinds:[0,1,2,3],worlds:[],types:[...START_TYPES],rounds:0,kittens:{mochi:{xp:0}},active:'mochi',eggs:0,built:[],unlocked:4,pts:0,bestQuest:0,bestBlitz:0,streak:{days:0,last:''},flDays:[],settings:{sound:true,music:true,read:false,fast:3,focus:[],grav:false,view:'player',place:null},history:[],updatedAt:0}}
 function migrate(o){const f=fresh();if(!o||typeof o!=='object'||!o.facts)return f;const s={...f,...o,streak:{...f.streak,...(o.streak||{})},settings:{...f.settings,...(o.settings||{})}};
   // v3: blocks now build 3D worlds. Unspent blocks carry over as-is; island buildings stay on the island.
   s.blocks=Math.max(0,Math.floor(+s.blocks||0));s.feed=Math.max(0,Math.floor(+s.feed||0));
+  if(!s.chests||typeof s.chests!=='object')s.chests={day:'',n:0};if(!Array.isArray(s.animalKinds))s.animalKinds=[0,1,2,3];if(typeof s.rainbow!=='string')s.rainbow='';if(s.daily&&!(s.daily.a>0&&s.daily.b>0&&s.daily.k))s.daily=null;s.tiles=Math.max(0,Math.floor(+s.tiles||0));
   s.worlds=Array.isArray(s.worlds)?s.worlds.filter(w=>w&&typeof w.d==='string'&&w.d.length%4===0).slice(0,MAX_WORLDS).map(w=>({id:String(w.id||Math.random().toString(36).slice(2,9)),name:String(w.name||'World').slice(0,24),c:+w.c||0,u:+w.u||0,d:wUp(w.d),a:wPens(w.a),at:+w.at||0,esc:+w.esc||0})):[];
   s.flDays=Array.isArray(s.flDays)?[...new Set(s.flDays.filter(d=>typeof d==='string'))].slice(-10):[];
   s.types=[...new Set([...START_TYPES,...(Array.isArray(s.types)?s.types.filter(t=>Number.isInteger(t)&&t>=0&&t<BTYPES.length):[])])].sort((a,b)=>a-b);
@@ -973,6 +977,8 @@ function finish(){
   S.history=[...S.history,{t:Date.now(),mode:r.mode,n:r.first,ok:r.firstOk,fast:r.fast,score:r.score,avg:r.ms.length?Math.round(r.ms.reduce((s,x)=>s+x,0)/r.ms.length):0,dur:Math.round((Date.now()-r.start)/1000)}].slice(-60);
   noteRound(S.history[S.history.length-1]);
   let hatched=null;if(S.eggs>=3){S.eggs=0;hatched=hatch()}
+  const perfect=!blitz&&r.first>=8&&r.firstOk===r.first;if(perfect)S.rainbow=dayStr(new Date());
+  const newKinds=kindsUnlocked().filter(k=>!S.animalKinds.includes(k));S.animalKinds=[...new Set([...S.animalKinds,...newKinds])];
   markFluencyDay();const unl=checkUnlock();const newTypes=checkTypes();save();
   show('results');$('#rTitle').textContent=blitz?'Blitz complete':`${r.name} defeated`;
   $('#rStars').innerHTML=[1,2,3].map(i=>starSvg(i<=stars)).join('');
@@ -992,6 +998,8 @@ function finish(){
   if(hatched)queue.push(()=>hatchModal(hatched));
   if(unl!==null)queue.push(()=>modal(`×${unl} unlocked`,`<p>A new zone of Star Island just opened. Facts with ${unl} will start dropping into your quests.</p>`,[{t:'Let\'s go',c:'pink'}]));
   newTypes.forEach(t=>queue.push(()=>{sfx('unlock');const b=BTYPES[t];modal(b.top?`100% fact fluency!`:`New ${b.special?'special ':''}block: ${b.name}`,`<img src="${swatchOf(t)}" alt="" class="${b.top?'nova':b.special?'spec':''}"><p>${b.top?`Every one of the 91 facts is lightning fast, and you kept it up for days. You earned the ${esc(b.name)} block, the rarest block in Starbeat. It shimmers in your worlds.`:`${esc(b.name)} is ready to build with in your worlds.`}</p>`,[{t:'Build',c:'pink',f:()=>{mq=[];showIsland()}},{t:'Later'}])}));
+  if(perfect)queue.push(()=>{sfx('unlock');modal('Perfect round!','<p>Every answer right on the first try. A rainbow will shine over your worlds today, and unicorns love rainbows, so more of them will visit.</p>',[{t:'Nice',c:'pink'}])});
+  newKinds.forEach(k=>{const u=ANIMAL_UNLOCKS.find(x=>x[0]===k);queue.push(()=>{sfx('hatch');modal(`New animal: ${u[2]}`,`<p>You fully mastered ${u[1]} times tables, so ${u[2]} will start visiting your worlds. Lead one into a pen to keep it.</p>`,[{t:'Build',c:'pink',f:()=>{mq=[];showIsland()}},{t:'Later'}])})});
   runQueue(queue);
 }
 function hatch(){const free=KITTENS.filter(k=>!S.kittens[k.id]);if(!free.length){S.kittens[S.active].xp+=20;return{bonus:true}}const k=free[Math.floor(Math.random()*free.length)];S.kittens[k.id]={xp:0};return k}
@@ -1013,10 +1021,63 @@ function showDen(){
     const lv=level(o.xp),st=stage(lv),nx=xpFor(lv+1),pc=lv>=10?100:Math.round((o.xp-xpFor(lv))/(nx-xpFor(lv))*100),isB=k.id===S.active;
     return`<button class="kcard ${isB?'buddy':''}" data-kit="${k.id}"><img src="${kittenImg(k,lv)}" alt="" class="${st===3?'glow3':st===2?'glow2':''}"><h3>${esc(k.name)}</h3><div class="small">Level ${lv} · ${STAGE[st]}</div><div class="xp"><i style="width:${pc}%"></i></div><div class="small muted">${isB?'Equipped':'Tap to equip'}</div></button>`}).join('');
 }
+/* ---------- reasons to play: new animals, today's build, chests, rainbows ---------- */
+// New farm animals visit once whole times tables are mastered (table trophies): bunnies at 2, foxes at 4, llamas at 6.
+const ANIMAL_UNLOCKS=[[7,2,'bunnies'],[8,4,'foxes'],[9,6,'llamas']];
+const trophyCount=()=>trophies().filter(Boolean).length;
+function kindsUnlocked(){const t=trophyCount();return[0,1,2,3,...ANIMAL_UNLOCKS.filter(u=>t>=u[1]).map(u=>u[0])]}
+const rainbowToday=()=>S.rainbow===dayStr(new Date());
+// Today's build: a flat floor of Array Tiles shaped like the fact she most needs to practice (7 x 8 is 7 rows of 8).
+// Tiles only come from short mini games on that fact and its family; each win gives the next 2 rows.
+// Finishing: she keeps the glowing floor, gets 10 bonus blocks (+2 for each day in a row, up to 20), and a mystery chest appears.
+const TILE=27;
+function needsPractice(){const seen=ALL.filter(k=>{const[a,b]=k.split('-').map(Number);return a>=2&&b>=2&&S.facts[k]?.seen});
+  const score=k=>{const f=S.facts[k];return(status(k)==='tricky'?100:0)+(5-f.box)*10+f.wrong*3-f.right+avg(f)/1000};
+  if(seen.length)return seen.sort((x,y)=>score(y)-score(x))[0];
+  const P=pool().filter(k=>{const[a,b]=k.split('-').map(Number);return a>=2&&b>=2});return P.length?P[0]:'2-3'}
+function daily(){const today=dayStr(new Date());if(S.daily&&S.daily.day===today&&S.daily.k)return S.daily;
+  const k=needsPractice(),[a,b]=k.split('-').map(Number);S.daily={day:today,k,a,b,rows:0,games:0,done:false};return S.daily}
+const dailyBonus=()=>{const n=S.dailyStreak&&S.dailyStreak.last===dayStr(new Date(Date.now()-864e5))?S.dailyStreak.n:0;return Math.min(20,10+2*n)};
+function checkDaily(w,h,t){const d=daily();if(t!==TILE||d.done||!((w===d.a&&h===d.b)||(w===d.b&&h===d.a)))return;
+  const r=dailyBonus(),y=dayStr(new Date(Date.now()-864e5));S.dailyStreak={last:dayStr(new Date()),n:S.dailyStreak&&S.dailyStreak.last===y?S.dailyStreak.n+1:1};S.dailyDone=(S.dailyDone||0)+1;
+  d.done=true;S.blocks+=r;save();bBank();bHot();refreshTop();sfx('win');B&&B.chestNow();
+  modal('Today\'s build is done!',`<p>Your ${d.a} × ${d.b} floor has ${d.a*d.b} tiles, because ${d.a} × ${d.b} = ${d.a*d.b}. It stays in your world.</p><p>+${r} bonus blocks${S.dailyStreak.n>1?` (${S.dailyStreak.n} days in a row)`:''}, and a mystery chest just appeared nearby.</p>`,[{t:'Nice',c:'pink'}])}
+// one mini game on the fact family; wins give the next 2 rows of tiles
+function factGame(){const d=daily();if(!B)return;if(d.done){bToast(`Today's ${d.a} × ${d.b} floor is done. A new one comes tomorrow.`);return}if(d.rows>=d.a){bToast(`You have every tile for the ${d.a} × ${d.b} floor. Place them all, or move them, so they make one ${d.a} × ${d.b} rectangle.`);return}
+  const{a,b}=d,p=a*b,g=d.games%6,t0=performance.now();let ask,ans,mc=null;
+  if(g===0){ask=`${a} × ${b} = ?`;ans=p}else if(g===1){ask=`${b} × ${a} = ?`;ans=p}else if(g===2){ask=`${p} ÷ ${a} = ?`;ans=b}else if(g===3){ask=`${a} × ? = ${p}`;ans=b}
+  else if(g===4){ask=`Which one belongs to the ${a}, ${b}, ${p} family?`;mc=shuffle([[`${p} ÷ ${b} = ${a}`,1],[`${p} ÷ ${a} = ${b+1}`,0],[`${a} × ${b+1} = ${p}`,0],[`${b} × ${a} = ${p+a}`,0]])}
+  else{ask=`Quick! Tap ${a} × ${b}.`;const w=[...new Set([p+a,p-b,p+b,p-a,p+1,p+2,p-1].filter(n=>n>0&&n!==p))].slice(0,3);mc=shuffle([[String(p),1],...w.map(n=>[String(n),0])])}
+  const win=right=>{const ms=performance.now()-t0;if(g<2||g===5)try{record(d.k,right,ms,false,false)}catch(e){}
+   if(!right){sfx('wrong');bToast(`Not quite: ${a} × ${b} = ${p}, ${b} × ${a} = ${p}, ${p} ÷ ${a} = ${b}, ${p} ÷ ${b} = ${a}. Try the next one.`);d.games++;save();setTimeout(factGame,2600);return}
+   const rows=Math.min(2,d.a-d.rows);d.rows+=rows;d.games++;S.tiles=(S.tiles||0)+rows*d.b;save();sfx('unlock');bType=TILE;bHot();bTool('place');
+   bToast(`+${rows*d.b} Array Tiles: row${rows>1?'s':''} ${d.rows-rows+1}${rows>1?` and ${d.rows}`:''} of ${d.a}.`)};
+  const head=`<p class="small muted" style="margin:0 0 6px">Today's build: ${a} × ${b} floor. Rows earned: ${d.rows} of ${a}.</p>`;
+  if(mc){modal('Fact family',`${head}<p style="font:600 20px 'Chakra Petch',sans-serif">${esc(ask)}</p>`,mc.map(([t,ok])=>({t,f:()=>win(!!ok)})));return}
+  modal('Fact family',`${head}<div style="font:700 34px 'Chakra Petch',sans-serif;margin:6px 0">${esc(ask)}</div><div class="field"><input type="text" id="famIn" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="Answer" style="text-align:center;font-size:24px"></div>`,
+   [{t:'Check',c:'pink',f:()=>win(parseInt(($('#famIn')?.value||'').trim(),10)===ans)},{t:'Later'}]);
+  const inp=$('#famIn');setTimeout(()=>inp?.focus(),60);inp?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#mBtns button')?.click()}})}
+function goalsHtml(){const d=daily(),t=trophyCount(),next=ANIMAL_UNLOCKS.find(u=>t<u[1]);
+  return`<b>Today's build:</b> ${d.done?`done. Your ${d.a} × ${d.b} floor is built.`:`a ${d.a} × ${d.b} floor of Array Tiles, the fact you need most practice on. Open a world and tap Today's build to earn tiles.`}<br>`+
+   (next?`<b>Next animal:</b> ${next[2]} start visiting when ${next[1]} times tables are fully mastered (${t} so far).<br>`:'<b>Animals:</b> every kind can visit your worlds now.<br>')+
+   (rainbowToday()?'<b>Rainbow day:</b> a perfect round put a rainbow over your worlds, and unicorns visit more often today.':'<b>Rainbow:</b> get every question right on the first try in a quest to bring a rainbow and more unicorns today.')}
+// Mystery chest: answer a fact to open it. Up to 8 a day.
+function chestOK(){const today=dayStr(new Date());if(S.chests.day!==today)S.chests={day:today,n:0};return S.chests.n<8}
+function askChest(){if(!B)return;const P=pool(),soft=P.filter(k=>status(k)!=='mastered'),L=soft.length?soft:P.length?P:ALL,q=toQ(L[Math.floor(Math.random()*L.length)]);let t0=0;
+  const go=()=>{const v=parseInt(($('#chestIn')?.value||'').trim(),10),ms=performance.now()-t0,right=v===q.a*q.b;B.chestResult(right);if(!right){bToast(`${q.a} × ${q.b} = ${q.a*q.b}. The chest locked itself. Another one will turn up.`);return}
+   const fast=ms<=S.settings.fast*1000+2000,today=dayStr(new Date());if(S.chests.day!==today)S.chests={day:today,n:0};S.chests.n++;
+   let blocks=fast?12+Math.floor(Math.random()*9):6+Math.floor(Math.random()*5),extra='';const roll=Math.random(),farmK=kindsUnlocked();
+   if(roll<.2&&B.chestBaby(farmK[Math.floor(Math.random()*farmK.length)]))extra=' A baby animal hopped out and is following you!';
+   else if(roll<.38&&S.worlds.some(w=>wAnimals(w)>0)){S.feed+=6;extra=' Plus 6 animal feed.'}
+   S.blocks+=blocks;save();bBank();refreshTop();bToast(`${fast?'Lightning fast! ':''}+${blocks} blocks.${extra}`)};
+  modal('Mystery chest',`<p>Answer to open it.</p><div style="font:700 34px 'Chakra Petch',sans-serif;margin:6px 0">${q.a} × ${q.b} = ?</div><div class="field"><input type="text" id="chestIn" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="Answer" style="text-align:center;font-size:24px"></div>`,
+   [{t:'Open',c:'pink',f:go},{t:'Not now',f:()=>B&&B.chestResult(null)}]);
+  const inp=$('#chestIn');setTimeout(()=>{inp?.focus();t0=performance.now()},60);t0=performance.now();inp?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#mBtns button')?.click()}})}
+
 /* ---------- block worlds ---------- */
 let BL=null,BLP=null;
 // MODV: bump when blocks.js or builder.js change, so phones fetch the new pair instead of an old cached one
-const MODV='w11';
+const MODV='w13';
 function loadBlocks(){return BLP=BLP||import(`./blocks.js?v=${MODV}`).then(m=>BL=m).catch(e=>{BLP=null;throw e})}
 loadBlocks().catch(()=>{});
 const BLOCK_ICON='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="1" y="1" width="14" height="14" fill="#4a3326" stroke="#2fe6ff" stroke-width="1.5"/><rect x="1" y="1" width="14" height="5" fill="#2fae6a"/></svg>');
@@ -1035,7 +1096,8 @@ function checkTypes(){const out=[];BTYPES.forEach((b,i)=>{if(!b.need||S.types.in
 const THUMBS='starbeat.thumbs';
 function thumbs(){try{return JSON.parse(localStorage.getItem(THUMBS)||'{}')}catch(e){return{}}}
 function setThumb(id,url){const t=thumbs();if(url)t[id]=url;else delete t[id];try{localStorage.setItem(THUMBS,JSON.stringify(t))}catch(e){}}
-const wCount=w=>{const d=wUp(w.d);let n=0;for(let i=4;i+5<d.length&&d[i]!=='.';i+=6)if(d[i+5]!=='_'&&d[i+5]!=='-')n+=BTYPES[WAL.indexOf(d[i+5])]?.cost||1;return n};// blocks spent: a fence counts 2// '_' marks dug-out ground, '-' water that flowed in
+const wCount=w=>{const d=wUp(w.d);let n=0;for(let i=4;i+5<d.length&&d[i]!=='.';i+=6)if(d[i+5]!=='_'&&d[i+5]!=='-')n+=BTYPES[WAL.indexOf(d[i+5])]?.cost??1;return n};// blocks spent: a fence counts 2// '_' marks dug-out ground, '-' water that flowed in
+const wTiles=w=>{const d=wUp(w.d);let n=0;for(let i=4;i+5<d.length&&d[i]!=='.';i+=6)if(WAL.indexOf(d[i+5])===27)n++;return n};
 const wAnimals=w=>Array.isArray(w.a)?w.a.length:0;
 function fmtWhen(t){if(!t)return'';const d=new Date(t);return d.toLocaleDateString(undefined,{month:'short',day:'numeric'})}
 function showIsland(){
@@ -1046,7 +1108,7 @@ function showIsland(){
   for(let i=0;i<MAX_WORLDS;i++){const w=S.worlds[i];
     cards+=w?`<div class="wcard"><div class="thumb">${th[w.id]?`<img src="${th[w.id]}" alt="">`:`<img src="${BLOCK_ICON}" alt="" style="width:48px;height:48px;image-rendering:pixelated">`}</div><h3>${esc(w.name)}</h3><div class="small muted">${fmt(wCount(w))} block${wCount(w)===1?'':'s'}${wAnimals(w)?` · ${wAnimals(w)} animal${wAnimals(w)===1?'':'s'}`:''}${w.u?` · last built ${fmtWhen(w.u)}`:''}</div><div class="row"><button class="btn cyan" data-wopen="${w.id}">Continue</button><button class="btn small danger" data-wdel="${w.id}">Delete</button></div></div>`
       :`<div class="wcard"><div class="thumb empty">Empty slot</div><h3>World ${i+1}</h3><div class="small muted">Start fresh on a new island.</div><div class="row"><button class="btn pink" data-wnew="1">New world</button></div></div>`}
-  $('#worlds').innerHTML=cards;
+  $('#worlds').innerHTML=cards;$('#wGoals').innerHTML=goalsHtml();
   $('#bColHead').textContent=`Block collection: ${S.types.length} of ${BTYPES.length}`;
   const tiles=()=>{$('#bCol').innerHTML=BTYPES.map((b,i)=>{const on=S.types.includes(i);const cls=b.top?'nova':b.special?'spec':'';if(on)return`<div class="btile ${cls}"><img src="${swatchOf(i)}" alt=""><div><b>${esc(b.name)}</b><span class="muted">${b.top?'Unlocked. 100% fact fluency':'Unlocked'}</span></div></div>`;
     const n=needInfo(b.need),pc=Math.round(100*(n.bar??Math.min(1,n.have/n.v)));return`<div class="btile locked ${cls}"><span class="lock"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><rect x="3" y="7" width="10" height="8" rx="1" fill="#b9b2de"/><path d="M5 7V5a3 3 0 0 1 6 0v2" stroke="#b9b2de" stroke-width="2" fill="none"/></svg></span><div><b>${esc(b.name)}</b><span class="muted">${esc(n.txt)}</span><div class="bar"><i style="width:${pc}%"></i></div></div></div>`}).join('')};
@@ -1055,13 +1117,13 @@ function showIsland(){
 function newWorld(){if(S.worlds.length>=MAX_WORLDS)return;const used=new Set(S.worlds.map(w=>w.name));let n=1;while(used.has('World '+n))n++;
   const w={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:'World '+n,c:Date.now(),u:0,d:''};S.worlds.push(w);save();openWorld(w.id)}
 function delWorld(id){const w=S.worlds.find(x=>x.id===id);if(!w)return;const n=wCount(w);
-  modal(`Delete ${w.name}?`,`<p>${n?`Its ${fmt(n)} block${n===1?'':'s'} come back to you to use again.`:'It has no blocks in it yet.'} The world itself cannot be brought back.</p>`,[{t:'Keep it',c:'pink'},{t:'Delete',f:()=>{S.blocks+=n;S.worlds=S.worlds.filter(x=>x.id!==id);setThumb(id,null);save();sfx('remove');showIsland()}}])}
+  modal(`Delete ${w.name}?`,`<p>${n?`Its ${fmt(n)} block${n===1?'':'s'} come back to you to use again.`:'It has no blocks in it yet.'} The world itself cannot be brought back.</p>`,[{t:'Keep it',c:'pink'},{t:'Delete',f:()=>{S.blocks+=n;S.tiles=(S.tiles||0)+wTiles(w);S.worlds=S.worlds.filter(x=>x.id!==id);setThumb(id,null);save();sfx('remove');showIsland()}}])}
 let B=null,BW=null,bSaveT=0,bType=0,bToastT=0,bHelpT=0;
 function bToast(t){const e=$('#bToast');e.textContent=t;e.classList.add('on');clearTimeout(bToastT);bToastT=setTimeout(()=>e.classList.remove('on'),2200)}
 function bBank(){$('#bBank').textContent=fmt(S.blocks);$('#bUndo').disabled=!B||!B.canUndo();$('#bFeed').hidden=!B||!B.pens();$('#bFeedN').textContent=fmt(S.feed)}
 function bHot(){const ts=S.types.filter(t=>t<BTYPES.length);if(!ts.includes(bType))bType=ts[0]??0;const locked=BTYPES.length-ts.length;
   $('#bHot').innerHTML=ts.map(t=>`<button class="hslot ${t===bType?'sel':''} ${BTYPES[t].top?'nova':BTYPES[t].special?'spec':''}" data-btype="${t}" aria-label="${esc(BTYPES[t].name)}"><img src="${swatchOf(t)}" alt=""></button>`).join('')+(locked?`<button class="hslot more" data-bmore="1">${locked} more to unlock</button>`:'');
-  $('#bTypeName').textContent=BTYPES[bType].name+(BTYPES[bType].cost>1?` (${BTYPES[bType].cost} blocks each)`:'');B&&B.setType(bType)}
+  $('#bTypeName').textContent=BTYPES[bType].name+(BTYPES[bType].tile?` (${fmt(S.tiles||0)} left)`:BTYPES[bType].cost>1?` (${BTYPES[bType].cost} blocks each)`:'');B&&B.setType(bType)}
 function bTool(t){B&&B.setTool(t);$('#bPlace').classList.toggle('sel',t==='place');$('#bRemove').classList.toggle('sel',t==='remove');$('#bPlace').setAttribute('aria-pressed',t==='place');$('#bRemove').setAttribute('aria-pressed',t==='remove')}
 function bFlush(){clearTimeout(bSaveT);bSaveT=0;if(B&&BW){BW.a=B.animals();BW.at=Date.now()}save()}
 async function openWorld(id){
@@ -1070,15 +1132,16 @@ async function openWorld(id){
   BW=w;sfx('tap');musicOff();
   $('#builder').classList.add('on');document.documentElement.classList.add('building');
   $('#bName').textContent=w.name;const help=$('#bHelp');help.style.opacity=1;clearTimeout(bHelpT);bHelpT=setTimeout(()=>help.style.opacity=0,7000);
-  try{B=mod.createBuilder($('#bView'),{blocks:w.d,animals:w.a||[],since:w.at||0,lastEscape:w.esc||0,gravity:!!S.settings.grav,view:S.settings.view==='island'?'island':'player',
+  try{B=mod.createBuilder($('#bView'),{blocks:w.d,animals:w.a||[],since:w.at||0,lastEscape:w.esc||0,kinds:kindsUnlocked(),rainbow:rainbowToday(),chestOK,onChest:askChest,onRect:checkDaily,gravity:!!S.settings.grav,view:S.settings.view==='island'?'island':'player',
     onAnimals:a=>{if(!BW)return;BW.a=a;bBank();clearTimeout(bSaveT);bSaveT=setTimeout(bFlush,700)},
     onEscape:()=>{if(BW)BW.esc=Date.now()},
-    onPlace:(c=1)=>{if(S.blocks<c)return false;S.blocks-=c;bBank();refreshTop();help.style.opacity=0;return true},
-    onRemove:t=>{S.blocks+=BTYPES[t]?.cost||1;bBank();refreshTop()},
+    onPlace:(c=1,t)=>{if(t===TILE){if((S.tiles||0)<=0){factGame();return'quiet'}S.tiles--;bHot();return true}if(S.blocks<c)return false;S.blocks-=c;bBank();refreshTop();help.style.opacity=0;return true},
+    onRemove:t=>{if(t===TILE){S.tiles=(S.tiles||0)+1;bHot();return}S.blocks+=BTYPES[t]?.cost||1;bBank();refreshTop()},
     onChange:d=>{if(!BW)return;BW.d=d;BW.u=Date.now();bBank();clearTimeout(bSaveT);bSaveT=setTimeout(bFlush,700)},
     onNotice:bToast,sfx})}
   catch(e){console.error('builder',e&&e.stack||e);$('#bView').querySelectorAll('canvas').forEach(c=>c.remove());closeWorld(true);modal('3D is not available here','<p>This device or browser could not start the 3D view.</p>',[{t:'OK'}]);return}
   bTool('place');bHot();bBank();bGrav();envStart(true);
+  {const d=daily();if(!d.done)setTimeout(()=>{if(B)bToast(`Today's build: a ${d.a} × ${d.b} floor. Tap Today's build to earn Array Tiles.`)},3200)}
 }
 function closeWorld(silent){
   if(B){if(BW){const t=B.snapshot();if(t)setThumb(BW.id,t);BW.a=B.animals();BW.at=Date.now()}B.dispose();B=null}
@@ -1108,6 +1171,7 @@ $('#bGrav').onclick=()=>{$('#bGrav').blur();S.settings.grav=!S.settings.grav;bGr
  addEventListener('keydown',e=>{if(busyKey(e))return;if(e.code==='KeyG'&&!e.repeat){$('#bGrav').click();return}
   if(/^(Key[WASDC]|Arrow\w+|Space|Shift\w+)$/.test(e.code)){e.preventDefault();if(e.code==='Space'&&!e.repeat&&S.settings.grav)B.jump();keys.add(e.code);kstick()}});
  addEventListener('keyup',e=>{if(keys.delete(e.code))kstick()});addEventListener('blur',()=>{keys.clear();B&&(B.stick(0,0),B.lift(0))})}
+$('#bDaily').onclick=()=>{$('#bDaily').blur();const d=daily();if(d.done){bToast(`Today's ${d.a} × ${d.b} floor is done. A new one comes tomorrow.`);return}if((S.tiles||0)>0&&d.rows>0){bType=TILE;bHot();bTool('place');bToast(`Place your Array Tiles in a ${d.a} × ${d.b} floor. ${fmt(S.tiles)} left.`);if(d.rows<d.a)setTimeout(factGame,1800);return}factGame()};
 $('#bFeed').onclick=()=>{if(!B)return;if(S.feed<=0){bToast('No feed yet. Right answers in math rounds earn animal feed.');return}
   const r=B.feed(S.feed);S.feed-=r.fed;bBank();
   bToast(!r.want?'Everyone is full right now.':`Fed ${r.fed} animal${r.fed===1?'':'s'}.${r.want>r.fed?' Earn more feed to fill up the rest.':''}`)};

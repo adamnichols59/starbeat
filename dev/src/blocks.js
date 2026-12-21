@@ -89,6 +89,7 @@ const TILES={
  comet:c=>{c.fillStyle='#0e1430';c.fillRect(0,0,16,16);for(let i=0;i<11;i++){const x=3+i,y=12-i;c.fillStyle=i<4?'#2fe6ff':i<8?'#8ff3ff':'#e9fdff';c.fillRect(x-1,y,2,1);if(i>3){c.fillStyle='rgba(47,230,255,.45)';c.fillRect(x-2,y+1,1,1)}}c.fillStyle='#ffffff';c.fillRect(12,1,3,3);c.fillStyle='#ffe14a';c.fillRect(13,2,1,1);c.fillStyle='#ffffff';[[2,3],[6,14],[14,9]].forEach(([x,y])=>c.fillRect(x,y,1,1))},
  supernova:c=>ANIM.supernova(c,0),
  fenceWood:c=>{c.fillStyle='#b98a55';c.fillRect(0,0,16,16);const R=rnd(89);for(let i=0;i<22;i++){c.fillStyle=R()<.5?'#a3773f':'#c99d66';c.fillRect(Math.floor(R()*16),Math.floor(R()*16),1,3)}c.fillStyle='#8a6232';c.fillRect(0,0,16,1);c.fillRect(0,15,16,1)},
+ arrayTile:c=>{c.fillStyle='#1a2a5a';c.fillRect(0,0,16,16);c.fillStyle='#2fe6ff';for(let i=0;i<16;i+=4){c.fillRect(i,0,1,16);c.fillRect(0,i,16,1)}c.fillStyle='#ffd23f';[[2,2],[6,6],[10,10],[14,14],[10,2],[2,10]].forEach(([x,y])=>c.fillRect(x,y,1,1))},
  fenceIcon:c=>{c.clearRect(0,0,16,16);c.fillStyle='#b98a55';c.fillRect(2,2,3,14);c.fillRect(11,2,3,14);c.fillRect(0,5,16,2);c.fillRect(0,10,16,2);c.fillStyle='#8a6232';c.fillRect(2,2,3,1);c.fillRect(11,2,3,1);c.fillRect(0,7,16,1);c.fillRect(0,12,16,1)},
  water:c=>{c.clearRect(0,0,16,16);c.fillStyle='rgba(56,150,235,.55)';c.fillRect(0,0,16,16);const R=rnd(83);for(let i=0;i<14;i++){c.fillStyle=R()<.5?'rgba(150,225,255,.7)':'rgba(30,110,200,.6)';const x=Math.floor(R()*14),y=Math.floor(R()*16);c.fillRect(x,y,2+Math.floor(R()*2),1)}},
  aurora:c=>{const cols=['#2fe6ff','#6dff9e','#ffd23f','#ff3d9a','#9b3dff'];for(let y=0;y<16;y++)for(let x=0;x<16;x++){c.fillStyle=cols[Math.floor(((x+y)/32*5+ (x%4===0?.3:0)))%5];c.fillRect(x,y,1,1)}c.fillStyle='rgba(255,255,255,.6)';c.fillRect(0,0,16,1);c.fillRect(0,0,1,16)},
@@ -99,7 +100,8 @@ export const LOOKS=[
  {t:['glass'],see:1},{t:['logTop','logSide','logTop']},{t:['snowTop','snowSide','dirt']},{t:['ice']},
  {t:['neonPink'],glow:1},{t:['neonCyan'],glow:1},{t:['gold']},{t:['crystal'],glow:1},{t:['ember'],glow:1},{t:['shadow']},{t:['star'],glow:1},{t:['aurora'],glow:1},
  {t:['moonstone']},{t:['coral']},{t:['thunder'],glow:1},{t:['roseQuartz']},{t:['galaxy'],glow:1},{t:['comet'],glow:1},{t:['supernova'],glow:1,anim:'supernova'},
- {t:['fenceWood'],see:1,fence:1,cost:2}];// 26 Fence: posts and rails drawn by the builder, costs 2 blocks
+ {t:['fenceWood'],see:1,fence:1,cost:2},// 26 Fence: posts and rails drawn by the builder, costs 2 blocks
+ {t:['arrayTile'],glow:1}];// 27 Array Tile: earned only in the daily build, placed from its own stack
 export const GROUND_LOOK={t:['meadow','grassSide','dirt']},WATER_LOOK={t:['water'],see:1};
 export const lookOf=t=>t===100?GROUND_LOOK:t===WATER?WATER_LOOK:LOOKS[t]||LOOKS[0];
 TILES.neonPink=TILES.neon('#ff3d9a');TILES.neonCyan=TILES.neon('#2fe6ff');
@@ -117,8 +119,12 @@ export function swatch(id){getAtlas();const L=LOOKS[id]||LOOKS[0],n=L.fence?'fen
 // later wander off again. One fenced in so it cannot reach an edge is "penned": it stays and is saved with the world.
 // 0-3 farm animals (wander in and out, can be penned). 4 penguin lives on the icy north coast. 5 sea turtle and 6 whale swim.
 export const ANIMALS=[{id:'sheep',name:'sheep',speed:1.3,w:3,h:.7},{id:'pig',name:'pig',speed:1.5,w:3,h:.62,water:'wade'},{id:'cow',name:'cow',speed:1.05,w:2,h:.8},{id:'unicorn',name:'unicorn',speed:1.7,w:1,h:1.1},
- {id:'penguin',name:'penguin',speed:1.1,w:0,h:.62,water:'swim',zone:'icy',sea:1},{id:'turtle',name:'sea turtle',speed:.55,w:0,h:.3,sea:1,swim:1},{id:'whale',name:'whale',speed:.42,w:0,h:1,sea:1,swim:1}];
-export const FARM=4;// kinds below this can be penned, fed and have babies
+ {id:'penguin',name:'penguin',speed:1.1,w:0,h:.62,water:'swim',zone:'icy',sea:1},{id:'turtle',name:'sea turtle',speed:.55,w:0,h:.3,sea:1,swim:1},{id:'whale',name:'whale',speed:.42,w:0,h:1,sea:1,swim:1},
+ // 7-9 come once she masters more times tables (see unlocked kinds passed to createHerd)
+ {id:'bunny',name:'bunny',speed:1.8,w:3,h:.62,farm:1},{id:'fox',name:'fox',speed:1.6,w:2,h:.62,farm:1},{id:'llama',name:'llama',speed:1.1,w:2,h:1.35,farm:1}];
+[0,1,2,3].forEach(k=>ANIMALS[k].farm=1);
+export const isFarm=k=>!!(ANIMALS[k]&&ANIMALS[k].farm);// these can be penned, fed and have babies
+export const FARM_KINDS=ANIMALS.map((a,k)=>k).filter(isFarm);
 const lin=h=>{const n=parseInt(h.slice(1),16);return[(n>>16)/255,(n>>8&255)/255,(n&255)/255].map(v=>Math.pow(v,2.2))};
 const LD=(()=>{const v=[.45,.8,.4],l=Math.hypot(...v);return v.map(x=>x/l)})();
 function ell(G,cx,cy,cz,rx,ry,rz,col,fn){const big=rx>.15,su=fn?20:big?14:10,sv=fn?14:big?10:7,base=G.p.length/3,C=lin(col),F=fn&&lin(fn.col);
@@ -179,6 +185,22 @@ export function animalParts(k){
   ell(body,0,.5,0,.55,.48,.95,Bl,{col:'#d9e6ff',f:(x,y,z)=>y<.36&&z>-.6});for(const s of[-1,1])ell(body,s*.52,.3,.3,.22,.05,.12,'#4a69b3');ell(body,0,.99,.15,.06,.02,.04,'#3b558f');
   hp=[0,.5,.6];eyes(head,.31,.58,.8,.05,.06);blush(head,.36,.44,.76);ell(head,0,.36,.92,.12,.015,.02,'#2b3f70');
   const G=NG();ell(G,0,.55,-1.12,.17,.15,.34,Bl);for(const s of[-1,1])ell(G,s*.28,.6,-1.42,.3,.05,.16,Bl);legs.push({G,pivot:[0,.55,-.82]})}
+ if(k===7){// bunny
+  ell(body,0,.25,0,.2,.2,.24,'#f4eee6');ell(body,0,.3,-.24,.07,.07,.07,'#ffffff');
+  hp=[0,.33,.14];ell(head,0,.4,.24,.15,.14,.14,'#f4eee6');for(const s of[-1,1]){ell(head,s*.06,.62,.2,.04,.13,.025,'#f4eee6');ell(head,s*.06,.62,.218,.022,.1,.01,'#f7b3c4')}
+  ell(head,0,.39,.37,.02,.016,.012,'#f48aa3');eyes(head,.065,.43,.35,.025,.03);blush(head,.1,.37,.33);
+  for(const s of[-1,1]){leg(s*.08,.14,.12,.06,.04,.06,'#f4eee6');const G=NG();ell(G,s*.11,.05,-.08,.05,.04,.09,'#efe6da');legs.push({G,pivot:[s*.11,.12,-.08]})}}
+ if(k===8){// fox
+  const O='#e8813a',Wt='#fff7ee';
+  ell(body,0,.32,0,.17,.17,.3,O,{col:Wt,f:(x,y,z)=>z>.16&&y<.34});ell(body,0,.38,-.4,.1,.1,.22,O,{col:Wt,f:(x,y,z)=>z<-.53});
+  hp=[0,.4,.22];ell(head,0,.45,.32,.15,.14,.15,O,{col:Wt,f:(x,y,z)=>y<.43&&z>.36});ell(head,0,.41,.46,.06,.05,.07,Wt);ell(head,0,.42,.53,.022,.018,.014,'#1a1220');
+  for(const s of[-1,1])cone(head,[s*.08,.55,.3],[s*.12,.71,.29],.055,[O,O,'#3a2a22']);eyes(head,.06,.48,.44,.026,.03);blush(head,.1,.42,.42);
+  for(const sx of[-1,1])for(const sz of[-1,1])leg(sx*.09,.2,sz*.17,.1,.04,.1,'#3a2a22')}
+ if(k===9){// llama
+  const C='#f3e6cf';ell(body,0,.62,0,.22,.22,.32,C);ell(body,0,.8,0,.19,.04,.17,'#ff6fa8');ell(body,0,.81,0,.12,.042,.18,'#2fe6ff');ell(body,0,.66,-.32,.06,.06,.06,C);
+  hp=[0,.8,.24];ell(head,0,.92,.26,.09,.22,.09,C);ell(head,0,1.12,.3,.11,.11,.14,C);ell(head,0,1.08,.42,.07,.06,.06,'#e8d6b8');
+  for(const s of[-1,1])ell(head,s*.06,1.28,.26,.025,.08,.025,C);eyes(head,.06,1.15,.4,.026,.032);blush(head,.085,1.08,.4);
+  for(const sx of[-1,1])for(const sz of[-1,1])leg(sx*.12,.42,sz*.2,.21,.05,.21,C,'#8a6a4a')}
  const rel=(G,p)=>{for(let i=0;i<G.p.length;i+=3){G.p[i]-=p[0];G.p[i+1]-=p[1];G.p[i+2]-=p[2]}return G};
  return{body,head:rel(head,hp),hp,legs:legs.map(l=>({G:rel(l.G,l.pivot),pivot:l.pivot}))}}
 
@@ -196,11 +218,11 @@ const HOUR=36e5;
 export const TIMES={GROW:48*HOUR,BREED:3*HOUR,FULL:12*HOUR,HUNGRY:24*HOUR,STARVE:72*HOUR,ESCAPE_GAP:24*HOUR,ESCAPE_WAIT:25};
 // player(): where the player stands {x,y,z,fast} or null (island view). Animals the player bumps or taps follow her for a while,
 // so she can lead them into a pen; wild ones step away when she runs at them, so she can herd them.
-export function createHerd({cell,natural,glow=()=>[],saved=[],now=()=>Date.now(),since=0,lastEscape=0,rand=Math.random,onEvent=()=>{},player=()=>null}){
+export function createHerd({cell,natural,glow=()=>[],saved=[],now=()=>Date.now(),since=0,lastEscape=0,rand=Math.random,onEvent=()=>{},player=()=>null,kinds=[0,1,2,3],unicornBoost=false}){
  const list=[];let uid=1,spawnT=4,checkI=0,checkT=0,dirty=true,caught=false,clock=0,breedT=20,regions=[],escape=null,swimOk=null;
  const inXZ=(x,z)=>x>=-HALF&&x<HALF&&z>=-HALF&&z<HALF;
  const solid=t=>t>=0&&t!==WATER;
- const farm=a=>a.k<FARM;
+ const farm=a=>isFarm(a.k);
  function stand(x,y,z,k=0){if(!inXZ(x,z)||y<=MINY||y>=MAXY-1)return false;const A=ANIMALS[k];
   if(A.zone==='icy'&&(!icy(x,z)||colKind(x,z)<1))return false;
   const c=cell(x,y,z);
@@ -228,7 +250,8 @@ export function createHerd({cell,natural,glow=()=>[],saved=[],now=()=>Date.now()
  const hungry=a=>farm(a)&&a.pen&&now()-a.fed>TIMES.HUNGRY;
  const starving=a=>farm(a)&&a.pen&&now()-a.fed>TIMES.STARVE;
  function add(k,x,y,z,pen){const a={id:uid++,k,x,y,z,fx:x,fy:y,fz:z,prog:1,path:[],mode:'idle',timer:.5+rand()*2,life:ANIMALS[k].sea?Infinity:60+rand()*80,pen:!!pen,stay:0,hop:0,h:rand()*Math.PI*2,sc:pen?1:0,act:'',phase:0,leaving:false,gone:false,born:0,fed:0,jump:0,hintT:rand()*4,follow:0,fleeT:0,nearT:0};list.push(a);return a}
- function pickKind(){const tot=ANIMALS.reduce((s,a)=>s+a.w,0);let r=rand()*tot;for(let i=0;i<ANIMALS.length;i++){r-=ANIMALS[i].w;if(r<0)return i}return 0}
+ // wild visitors: only kinds she has unlocked. unicorns come 4 times as often on a rainbow day
+ function pickKind(){const W=k=>kinds.includes(k)?ANIMALS[k].w*(k===3&&unicornBoost?4:1):0,tot=ANIMALS.reduce((s,a,k)=>s+W(k),0);let r=rand()*tot;for(let i=0;i<ANIMALS.length;i++){r-=W(i);if(r<0)return i}return 0}
  const target=a=>a.path.length?a.path[a.path.length-1]:-1;
  const busy=(x,y,z,not)=>list.some(a=>a!==not&&!a.gone&&!a.sw&&(a.x===x&&a.y===y&&a.z===z||a.path.length&&a.path[0]===ni(x,y,z)));
  function floorAt(x,z,top=MAXY-2,k=0){for(let y=top;y>MINY;y--)if(stand(x,y,z,k))return y;return null}
@@ -246,7 +269,7 @@ export function createHerd({cell,natural,glow=()=>[],saved=[],now=()=>Date.now()
   for(let h=0;h<q.length&&h<3000;h++){const[x,z]=q[h];if(x===tx&&z===tz){const p=[];let c=key(x,z);while(c){const[a1,b1]=c.split(',').map(Number);p.push([a1,b1]);c=prev.get(c)}p.pop();return p}
    for(const[dx,dz]of DIR8){const X=x+dx,Z=z+dz,K2=key(X,Z);if(prev.has(K2)||!okCol(X,Z,k))continue;if(dx&&dz&&(!okCol(x+dx,z,k)||!okCol(x,z+dz,k)))continue;prev.set(K2,key(x,z));q.push([X,Z])}}
   return null}
- for(const s of saved){if(!Array.isArray(s)||s.length<4)continue;const[k,x,y,z]=s.slice(0,4).map(v=>Math.round(+v||0));if(!ANIMALS[k]||k>=FARM||!inXZ(x,z))continue;
+ for(const s of saved){if(!Array.isArray(s)||s.length<4)continue;const[k,x,y,z]=s.slice(0,4).map(v=>Math.round(+v||0));if(!ANIMALS[k]||!isFarm(k)||!inXZ(x,z))continue;
   let Y=stand(x,y,z,k)?y:floorAt(x,z,Math.min(MAXY-2,y+3),k);if(Y===null)continue;const a=add(k,x,Y,z,true);a.born=+s[4]||0;a.fed=+s[5]||since||now()}
  const wild=()=>list.filter(a=>farm(a)&&!a.pen&&!a.gone).length;
  const start=Math.max(0,3-wild());for(let i=0;i<start;i++)spawnInland();
@@ -283,11 +306,11 @@ export function createHerd({cell,natural,glow=()=>[],saved=[],now=()=>Date.now()
   free.sort((m,n)=>(Math.abs(nx_(m)-P.x)+Math.abs(nz_(m)-P.z))-(Math.abs(nx_(n)-P.x)+Math.abs(nz_(n)-P.z)));const n=free[Math.floor(rand()*Math.min(4,free.length))];
   const b=add(k,nx_(n),ny_(n),nz_(n),true);b.born=born;b.fed=Math.max(P.fed,born);b.sc=quiet?1:0;R.members.push(b);if(!quiet)onEvent('baby',b);return b}
  function catchUp(){const t=now(),el=since?t-since:0;let born=0;if(el<6e4)return;
-  for(const R of regions)for(let k=0;k<FARM;k++){const P=parents(R,k);if(P.length<2)continue;
+  for(const R of regions)for(const k of FARM_KINDS){const P=parents(R,k);if(P.length<2)continue;
    const win=Math.min(el,Math.max(0,P[1].fed+TIMES.HUNGRY-since)),e=win/TIMES.BREED;let n=Math.floor(e)+(rand()<e%1?1:0);
    n=Math.min(n,3,R.cap-R.members.length);for(let i=0;i<n;i++)if(birth(R,k,since+rand()*win,true))born++}
   if(born)onEvent('babiesAway',born)}
- function breedTick(){for(const R of regions){if(R.members.length>=R.cap)continue;for(let k=0;k<FARM;k++){const P=parents(R,k);if(P.length<2||now()-P[1].fed>TIMES.HUNGRY)continue;
+ function breedTick(){for(const R of regions){if(R.members.length>=R.cap)continue;for(const k of FARM_KINDS){const P=parents(R,k);if(P.length<2||now()-P[1].fed>TIMES.HUNGRY)continue;
   if(rand()<20e3/TIMES.BREED){birth(R,k,now());return}}}}
  // a hungry penned animal jumps its fence: find the nearest floor outside from which it can reach the island edge
  function jumpOut(a){for(let r=2;r<=9;r++)for(let dx=-r;dx<=r;dx++)for(const dz of[r-Math.abs(dx),-(r-Math.abs(dx))]){const X=a.x+dx,Z=a.z+dz;if(!inXZ(X,Z))continue;
@@ -351,6 +374,9 @@ export function createHerd({cell,natural,glow=()=>[],saved=[],now=()=>Date.now()
    for(const a of want.slice(0,n)){a.fed=t;a.hop=.45;onEvent('fx',{type:'food',a});onEvent('fx',{type:'heart',a})}if(escape&&escape.a.fed===t)escape=null;return{fed:n,want:want.length}},
   occupied:(x,y,z)=>list.some(a=>!a.gone&&!a.sw&&(a.x===x&&a.y===y&&a.z===z||a.prog<1&&a.fx===x&&a.fy===y&&a.fz===z)),
   pens:()=>list.filter(a=>farm(a)&&a.pen&&!a.gone).length,
+  // a baby animal (from a mystery chest) appears next to x,z and follows the player
+  baby(k,x,z){for(let r=1;r<6;r++)for(let dx=-r;dx<=r;dx++)for(const dz of[r-Math.abs(dx),-(r-Math.abs(dx))]){const X=Math.floor(x)+dx,Z=Math.floor(z)+dz;if(!inXZ(X,Z))continue;
+    const Y=floorAt(X,Z,MAXY-2,k);if(Y===null||busy(X,Y,Z))continue;const a=add(k,X,Y,Z);a.born=now();a.sc=0;a.follow=40;a.life=160;onEvent('spawn',a);return a}return null},
   save:()=>list.filter(a=>farm(a)&&a.pen&&!a.gone).slice(0,40).map(a=>[a.k,a.x,a.y,a.z,Math.round(a.born),Math.round(a.fed)]),
   _stand:stand,_bfs:bfs,_spawnEdge:spawnEdge,_ni:ni,_regions:()=>regions,_escape:()=>escape}
 }

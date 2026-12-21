@@ -3,7 +3,7 @@
 import {WebGLRenderer,Scene,PerspectiveCamera,BufferGeometry,BufferAttribute,Mesh,MeshBasicMaterial,CanvasTexture,NearestFilter,SRGBColorSpace,Raycaster,Vector2,Vector3,Box3,LineSegments,EdgesGeometry,BoxGeometry,LineBasicMaterial,DoubleSide} from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 
-import {HALF,SIZE,MAXY,MINY,WATER,DUG,FLOW,K,decode,encode,LOOKS,lookOf,groundAt,colKind,getAtlas,TS,ANIM,ANIMALS,FARM,animalParts,avatarParts,createHerd} from './blocks.js';
+import {HALF,SIZE,MAXY,MINY,WATER,DUG,FLOW,K,decode,encode,LOOKS,lookOf,groundAt,colKind,getAtlas,TS,ANIM,ANIMALS,isFarm,animalParts,avatarParts,createHerd} from './blocks.js';
 const inB=(x,y,z)=>x>=-HALF&&x<HALF&&z>=-HALF&&z<HALF&&y>MINY&&y<MAXY;
 const NL=SIZE*SIZE,gi=(x,y,z)=>(x+HALF)+(z+HALF)*SIZE+(y-MINY)*NL;
 
@@ -20,7 +20,7 @@ const FACES=[ // normal, 4 corners (ccw from outside), shade, tile slot (0 top,1
  {n:[0,0,1],v:[[0,0,1],[1,0,1],[1,1,1],[0,1,1]],s:.62,slot:1},
  {n:[0,0,-1],v:[[1,0,0],[0,0,0],[0,1,0],[1,1,0]],s:.62,slot:1}];
 
-export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity=false,view='player',now=()=>Date.now(),onPlace,onRemove,onChange,onNotice,onAnimals=()=>{},onEscape=()=>{},sfx}){
+export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity=false,view='player',kinds=[0,1,2,3],rainbow=false,chestOK=()=>false,onChest=()=>{},onRect=()=>{},now=()=>Date.now(),onPlace,onRemove,onChange,onNotice,onAnimals=()=>{},onEscape=()=>{},sfx}){
  const map=decode(blocks),U=new Int16Array(NL*-MINY).fill(-2);
  for(const[k,t]of map){const[x,y,z]=k.split(',').map(Number);if(y>=0)continue;
   if((t===DUG||t===FLOW)&&(colKind(x,z)>=2||!(GROUND[gi(x,y,z)]>=0&&GROUND[gi(x,y,z)]!==WATER))){map.delete(k);continue}// a dig where the coast is now sea
@@ -116,9 +116,15 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
   if(!inB(x,y,z)){onNotice(y>=MAXY?'That is as high as you can build.':y<=MINY?'That is the bottom of the island.':'That spot is past the edge of the island.');return false}
   const c=cell(x,y,z);if(c!==-1&&c!==WATER)return false;
   if(herd&&herd.occupied(x,y,z)){onNotice('An animal is standing there.');return false}
+  if(chest&&chest.x===x&&chest.y===y&&chest.z===z){onNotice('A chest is there. Tap it to open it.');return false}
   if(mode==='player'&&inPlayer(x,y,z)){onNotice('That is where you are.');return false}
-  const cost=(LOOKS[t]&&LOOKS[t].cost)||1;if(!onPlace(cost)){onNotice(cost>1?`A ${t===26?'fence':'block like this'} costs ${cost} blocks. Play a round to earn more.`:'Out of blocks. Play a round to earn more.');return false}
-  map.set(K(x,y,z),t);if(y<0)U[gi(x,y,z)]=t;if(!fromUndo)undo.push({a:'add',x,y,z,t});sfx('place');build();flash(x,y,z);save();return true}
+  const cost=(LOOKS[t]&&LOOKS[t].cost)||1,ok=onPlace(cost,t);if(ok==='quiet')return false;if(!ok){onNotice(cost>1?`A ${t===26?'fence':'block like this'} costs ${cost} blocks. Play a round to earn more.`:'Out of blocks. Play a round to earn more.');return false}
+  map.set(K(x,y,z),t);if(y<0)U[gi(x,y,z)]=t;if(!fromUndo)undo.push({a:'add',x,y,z,t});sfx('place');build();flash(x,y,z);save();if(!fromUndo)rectCheck(x,y,z);return true}
+  // a flat filled rectangle of blocks on one layer (for the daily array build): tell index.html its width and length
+ function rectCheck(x,y,z){const T=map.get(K(x,y,z)),isB=(X,Z)=>map.get(K(X,y,Z))===T,seen=new Set([x+','+z]),q=[[x,z]];let x0=x,x1=x,z0=z,z1=z;
+  for(let i=0;i<q.length;i++){if(q.length>400)return;const[a,b]=q[i];x0=Math.min(x0,a);x1=Math.max(x1,a);z0=Math.min(z0,b);z1=Math.max(z1,b);
+   for(const[dx,dz]of[[1,0],[-1,0],[0,1],[0,-1]]){const k=(a+dx)+','+(b+dz);if(!seen.has(k)&&isB(a+dx,b+dz)){seen.add(k);q.push([a+dx,b+dz])}}}
+  const w=x1-x0+1,h=z1-z0+1;if(w>=2&&h>=2&&q.length===w*h){onRect(w,h,T);fx('sparkle',(x0+x1+1)/2,y+1.2,(z0+z1+1)/2,6)}}
  function remove(x,y,z,fromUndo){
   const t=map.get(K(x,y,z));if(t===undefined||t===DUG||t===FLOW)return false;
   if(natural0(x,y,z)){map.set(K(x,y,z),DUG);U[gi(x,y,z)]=DUG}else{map.delete(K(x,y,z));if(y<0)U[gi(x,y,z)]=-2}
@@ -134,6 +140,7 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
   if(!dugTold&&!fromUndo){dugTold=true;onNotice('Dug out. Island ground is free, so no blocks come back for it.')}return true}
  function undig(x,y,z){if(map.get(K(x,y,z))!==DUG)return false;map.delete(K(x,y,z));U[gi(x,y,z)]=-2;sfx('place');build();flash(x,y,z);save();return true}
  function tap(cx,cy){const h=pick(cx,cy);
+  if(pickChest(cx,cy)){askChest();return}
   const an=pickAnimal(cx,cy,h);if(an){petAnimal(an);return}
   if(!h)return;
   if(tool==='place')place(h.x+h.n[0],h.y+h.n[1],h.z+h.n[2],type);
@@ -177,7 +184,7 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
   scene.add(root);o={root,head,legs,h:a.h};meshes.set(a.id,o);return o}
  const NAME=k=>ANIMALS[k].name;
  let followTold=0;
- const herd=createHerd({cell,natural,glow:()=>glows,saved:animals,since,lastEscape,now,player:()=>mode==='player'&&pl?{x:pl.x,y:pl.y,z:pl.z,fast:Math.hypot(pl.vx,pl.vy*0,pl.vz)>2.8}:null,onEvent(type,a){
+ const herd=createHerd({cell,natural,glow:()=>glows,saved:animals,since,lastEscape,now,kinds,unicornBoost:!!rainbow,player:()=>mode==='player'&&pl?{x:pl.x,y:pl.y,z:pl.z,fast:Math.hypot(pl.vx,pl.vy*0,pl.vz)>2.8}:null,onEvent(type,a){
   if(type==='follow'){sfx('pet',a.k);if(followTold++<2)onNotice(a.pen?`The ${NAME(a.k)} is following you around its pen.`:`The ${NAME(a.k)} is following you. Lead it into a pen and close it in.`);return}
   if(type==='greet'){sfx('pet',a.k);return}
   if(type==='babiesAway'){onNotice(a===1?'A baby animal was born while you were away!':`${a} baby animals were born while you were away!`);onAnimals(herd.save());return}
@@ -190,7 +197,7 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
   if(type==='baby'){fx('heart',p.x,p.y+.5,p.z,4);sfx('hatch');onNotice(`A baby ${NAME(a.k)} was born!`);onAnimals(herd.save())}
   if(type==='escape'){fx('puff',p.x,p.y+.3,p.z,2);onNotice(`The hungry ${NAME(a.k)} jumped the fence and ran off. Feed your animals to keep them.`);onEscape();onAnimals(herd.save())}}});
  let petTold=0;
- function petAnimal(a){if(mode==='player'){herd.lead(a);need=true;return}herd.tap(a);sfx('pet',a.k);if(a.k<FARM&&!a.pen&&petTold++<2)onNotice(`The ${NAME(a.k)} will wait here for a bit. Build a fence around it to keep it.`);need=true}
+ function petAnimal(a){if(mode==='player'){herd.lead(a);need=true;return}herd.tap(a);sfx('pet',a.k);if(isFarm(a.k)&&!a.pen&&petTold++<2)onNotice(`The ${NAME(a.k)} will wait here for a bit. Build a fence around it to keep it.`);need=true}
  const v3=new Vector3();
  function pickAnimal(cx,cy,h){const r=cvs.getBoundingClientRect();let best=null,bd=1e9;
   const hd=h?camera.position.distanceTo(v3.set(h.x+.5,h.y+.5,h.z+.5)):1e9;
@@ -201,7 +208,7 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
    const dd=Math.hypot(cx-sx,cy-sy);if(dd<rad&&dd<bd){bd=dd;best=a}}
   return best}
  let lastT=performance.now(),clock=0;
- function animate(){const now=performance.now(),dt=Math.min(.1,(now-lastT)/1000);lastT=now;clock+=dt;herd.update(dt);playerUpdate(dt);flowUpdate(dt);weatherUpdate(dt);
+ function animate(){const now=performance.now(),dt=Math.min(.1,(now-lastT)/1000);lastT=now;clock+=dt;herd.update(dt);playerUpdate(dt);flowUpdate(dt);weatherUpdate(dt);chestUpdate(dt);
   const live=new Set();
   for(const a of herd.list){live.add(a.id);const o=meshFor(a),p=herd.pose(a);
    o.root.position.set(p.x,p.y+(p.moving?Math.abs(Math.sin(a.phase))*.045:0),p.z);
@@ -287,6 +294,42 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
   build();save();return true}
  function flowUpdate(dt){if(!pl.grav)return;if((flowT-=dt)>0)return;flowT=.25;if(flowQuiet>0){flowQuiet--;return}if(!flowStep())flowQuiet=4}
 
+ /* ---------- mystery chests ---------- */
+ // Now and then a glowing chest appears on the ground. Tapping or bumping it asks index.html for a fact (onChest);
+ // index.html answers with chestResult(right): the lid flies open, or the chest poofs away.
+ const CB=(G,x0,y0,z0,x1,y1,z1,col)=>{const c=lin3(col);for(const f of FACES){const base=G.p.length/3;f.v.forEach(v=>{G.p.push(x0+v[0]*(x1-x0),y0+v[1]*(y1-y0),z0+v[2]*(z1-z0));G.c.push(c[0]*f.s,c[1]*f.s,c[2]*f.s)});G.i.push(base,base+1,base+2,base,base+2,base+3)}};
+ const lin3=h=>{const n=parseInt(h.slice(1),16);return[(n>>16)/255,(n>>8&255)/255,(n&255)/255].map(v=>Math.pow(v,2.2))};
+ const chestBody={p:[],c:[],i:[]},chestLid={p:[],c:[],i:[]};
+ CB(chestBody,-.36,0,-.26,.36,.42,.26,'#9a5b2e');CB(chestBody,-.38,.18,-.28,.38,.24,.28,'#ffd23f');CB(chestBody,-.06,.26,.25,.06,.4,.3,'#ffd23f');
+ CB(chestLid,-.38,0,-.01,.38,.2,.54,'#b06a35');CB(chestLid,-.4,.06,-.03,.4,.12,.56,'#ffd23f');// lid hinged at the back edge
+ const cMat=new MeshBasicMaterial({vertexColors:true}),cG1=new BufferGeometry(),cG2=new BufferGeometry();
+ for(const[g,G]of[[cG1,chestBody],[cG2,chestLid]]){g.setAttribute('position',new BufferAttribute(new Float32Array(G.p),3));g.setAttribute('color',new BufferAttribute(new Float32Array(G.c),3));g.setIndex(new BufferAttribute(new Uint16Array(G.i),1))}
+ const chestM=new Mesh(cG1,cMat),lidM=new Mesh(cG2,cMat);lidM.position.set(0,.42,-.27);chestM.add(lidM);chestM.visible=false;scene.add(chestM);
+ let chest=null,chestT=40+Math.random()*40,forceChest=false;
+ function chestSpot(){const c=mode==='player'?[pl.x,pl.z]:[0,0];for(let t=0;t<60;t++){const r=mode==='player'?4+Math.random()*10:Math.random()*22,a=Math.random()*Math.PI*2,x=Math.floor(c[0]+Math.cos(a)*r),z=Math.floor(c[1]+Math.sin(a)*r);
+   if(x<-HALF+2||x>=HALF-2||z<-HALF+2||z>=HALF-2||colKind(x,z)>1)continue;let y=null;for(let yy=MAXY-2;yy>MINY;yy--){const c0=cell(x,yy,z);if(c0===-1&&cell(x,yy-1,z)>=0&&cell(x,yy-1,z)!==WATER){y=yy;break}}
+   if(y===null||cell(x,y+1,z)!==-1||herd.occupied(x,y,z)||(mode==='player'&&inPlayer(x,y,z)))continue;return[x,y,z]}return null}
+ function chestUpdate(dt){
+  if(!chest){if((chestT-=dt)<=0){chestT=20;if(forceChest||chestOK()){forceChest=false;const p=chestSpot();if(p){chest={x:p[0],y:p[1],z:p[2],state:'wait',t:0};chestM.position.set(p[0]+.5,p[1],p[2]+.5);chestM.rotation.y=Math.random()*Math.PI*2;lidM.rotation.x=0;chestM.scale.setScalar(.01);chestM.visible=true;fx('puff',p[0]+.5,p[1]+.4,p[2]+.5,3);sfx('unlock')}}}return}
+  chest.t+=dt;const c=chest;
+  if(c.state==='wait'||c.state==='ask'){chestM.scale.setScalar(Math.min(1,c.t*2.5));chestM.position.y=c.y+Math.abs(Math.sin(clock*2.2))*.05;if(Math.random()<dt*4)fx('sparkle',c.x+.5,c.y+.7,c.z+.5);
+   if(c.state==='wait'&&c.t>180){chestM.visible=false;chest=null;chestT=120;return}// gone if not opened in 3 minutes
+   if(cell(c.x,c.y,c.z)!==-1||cell(c.x,c.y-1,c.z)<0){chestM.visible=false;chest=null;chestT=30;return}
+   if(c.cool>0)c.cool-=dt;
+   if(c.state==='wait'&&!(c.cool>0)&&mode==='player'&&Math.hypot(pl.x-c.x-.5,pl.z-c.z-.5)<.85&&Math.abs(pl.y-c.y)<1.2)askChest()}
+  else if(c.state==='open'){lidM.rotation.x=Math.max(-1.9,lidM.rotation.x-dt*6);if(c.t<.6&&Math.random()<dt*25)fx(Math.random()<.5?'sparkle':'heart',c.x+.5,c.y+.6,c.z+.5);if(c.t>2.2){chestM.scale.setScalar(Math.max(.01,1-(c.t-2.2)*3));if(c.t>2.6){chestM.visible=false;chest=null;chestT=180+Math.random()*120}}}
+  else if(c.state==='shut'){chestM.scale.setScalar(Math.max(.01,1-c.t*2));if(c.t>.5){fx('puff',c.x+.5,c.y+.4,c.z+.5,3);chestM.visible=false;chest=null;chestT=150+Math.random()*90}}
+  need=true}
+ function askChest(){if(!chest||chest.state!=='wait')return;chest.state='ask';onChest()}
+ function pickChest(cx,cy){if(!chest||chest.state!=='wait')return false;const r=cvs.getBoundingClientRect();v3.set(chest.x+.5,chest.y+.3,chest.z+.5).project(camera);if(v3.z>1)return false;
+  const sx=(v3.x+1)/2*r.width+r.left,sy=(1-v3.y)/2*r.height+r.top;v3.set(chest.x+.5,chest.y+.9,chest.z+.5).project(camera);const rad=Math.max(28,Math.abs((1-v3.y)/2*r.height+r.top-sy)*1.2);
+  return Math.hypot(cx-sx,cy-sy)<rad}
+ /* ---------- rainbow (a perfect round today) ---------- */
+ const rbG=new BufferGeometry(),RB=['#ff4d6d','#ff9f2e','#ffe14a','#5fd36b','#4aa8ff','#6a5cff','#b56bff'];
+ {const P=[],C=[],I=[];const R0=HALF*1.6,seg=48;RB.forEach((h,b)=>{const c=lin3(h),r0=R0+b*1.6,r1=r0+1.6,base=P.length/3;for(let i=0;i<=seg;i++){const a=i/seg*Math.PI,ca=Math.cos(a),sa=Math.sin(a);P.push(ca*r0,sa*r0,0,ca*r1,sa*r1,0);C.push(...c,...c)}for(let i=0;i<seg;i++){const q=base+i*2;I.push(q,q+2,q+1,q+1,q+2,q+3)}});
+  rbG.setAttribute('position',new BufferAttribute(new Float32Array(P),3));rbG.setAttribute('color',new BufferAttribute(new Float32Array(C),3));rbG.setIndex(new BufferAttribute(new Uint16Array(I),1))}
+ const rbM=new Mesh(rbG,new MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.5,depthWrite:false,side:DoubleSide}));rbM.position.set(-HALF*1.2,-6,-HALF*1.2);rbM.rotation.y=Math.PI/4;rbM.visible=!!rainbow;rbM.renderOrder=-1;scene.add(rbM);
+
  /* ---------- light and weather ---------- */
  // light: [r,g,b] multiplier for everything in the world (1,1,1 is the normal bright look). weather: 'rain', 'snow' or ''.
  // amount 0..1. storm adds lightning flashes. Rain and snow fall around the camera, drawn as short lines.
@@ -316,12 +359,16 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
  return{
   setTool(t){tool=t},setType(t){type=t},count,
   // player controls: stick x right, y forward (-1..1); lift 1 up or jump, -1 down; gravity on walks, off flies
-  stick(x,y){stick.x=x;stick.y=y},lift(v){lift=v},jump(){jumpQ=true},view(m){if(m===undefined)return mode;setMode(m);return mode},setEnv,gravity(on){if(on===undefined)return pl.grav;pl.grav=!!on;pl.vy=0;flowT=0;flowQuiet=0;return pl.grav},_pl:pl,animals:()=>herd.save(),pens:()=>herd.pens(),feed(n){const r=herd.feed(n);if(r.fed){sfx('pet',0);onAnimals(herd.save())}need=true;return r},
+  stick(x,y){stick.x=x;stick.y=y},lift(v){lift=v},jump(){jumpQ=true},view(m){if(m===undefined)return mode;setMode(m);return mode},setEnv,
+  chestResult(right){if(!chest||chest.state!=='ask')return;if(right===null){chest.state='wait';chest.cool=4;return}chest.state=right?'open':'shut';chest.t=0;sfx(right?'win':'remove')},// null: not now
+  // a baby animal comes out of the chest and follows her
+  chestBaby(k){const c=chest||{x:pl.x,z:pl.z};return!!herd.baby(k,c.x+.5,c.z+.5)},
+  rainbow(on){rbM.visible=!!on;need=true},chestNow(){if(!chest){chestT=0;forceChest=true}},_chest:()=>chest,_spawnChest(){chestT=0},gravity(on){if(on===undefined)return pl.grav;pl.grav=!!on;pl.vy=0;flowT=0;flowQuiet=0;return pl.grav},_pl:pl,animals:()=>herd.save(),pens:()=>herd.pens(),feed(n){const r=herd.feed(n);if(r.fed){sfx('pet',0);onAnimals(herd.save())}need=true;return r},
   undo(){const u=undo.pop();if(!u)return false;if(u.a==='dig')undig(u.x,u.y,u.z);else if(u.a==='add')remove(u.x,u.y,u.z,true);else if(!place(u.x,u.y,u.z,u.t,true))undo.push(u);return true},
   canUndo:()=>undo.length>0,
   recenter:home,
   snapshot(){try{renderer.render(scene,camera);const c=document.createElement('canvas');c.width=192;c.height=120;const x=c.getContext('2d');const s=cvs,ar=s.width/s.height,w=ar>1.6?s.height*1.6:s.width,h=w/1.6;x.fillStyle='#1d1546';x.fillRect(0,0,192,120);x.drawImage(s,(s.width-w)/2,(s.height-h)/2,w,h,0,0,192,120);return c.toDataURL('image/jpeg',.7)}catch(e){return''}},
-  dispose(){alive=false;cancelAnimationFrame(raf);ro.disconnect();controls.dispose();removeEventListener('pointerup',pu);removeEventListener('pointercancel',pc);solid.geometry.dispose();see.geometry.dispose();tex.dispose();for(const n in anims){const a=anims[n];a.mesh.geometry.dispose();a.mesh.material.dispose();a.tex.dispose()}pRoot.geometry.dispose();dropG.dispose();dropM.dispose();pHead.geometry.dispose();pLimbs.forEach(m=>m.geometry.dispose());KG.forEach(k=>{k.body.dispose();k.head.dispose();k.legs.forEach(l=>l.g.dispose())});shGeo.dispose();shMat.dispose();aMat.dispose();fxG.forEach(g=>g.dispose());fxT.dispose();parts.forEach(q=>q.m.material.dispose());renderer.dispose();try{renderer.forceContextLoss()}catch(e){}cvs.remove()},
+  dispose(){alive=false;cancelAnimationFrame(raf);ro.disconnect();controls.dispose();removeEventListener('pointerup',pu);removeEventListener('pointercancel',pc);solid.geometry.dispose();see.geometry.dispose();tex.dispose();for(const n in anims){const a=anims[n];a.mesh.geometry.dispose();a.mesh.material.dispose();a.tex.dispose()}pRoot.geometry.dispose();dropG.dispose();cG1.dispose();cG2.dispose();cMat.dispose();rbG.dispose();rbM.material.dispose();dropM.dispose();pHead.geometry.dispose();pLimbs.forEach(m=>m.geometry.dispose());KG.forEach(k=>{k.body.dispose();k.head.dispose();k.legs.forEach(l=>l.g.dispose())});shGeo.dispose();shMat.dispose();aMat.dispose();fxG.forEach(g=>g.dispose());fxT.dispose();parts.forEach(q=>q.m.material.dispose());renderer.dispose();try{renderer.forceContextLoss()}catch(e){}cvs.remove()},
   _pick:pick,_tap:tap,_cam:camera,_controls:controls,_herd:herd,_cell:cell,_animate:animate,
  };
 }
