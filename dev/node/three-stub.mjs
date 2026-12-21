@@ -7,7 +7,7 @@ export class Vector3{constructor(x=0,y=0,z=0){this.x=x;this.y=y;this.z=z}set(x,y
   const t=cam._t||new Vector3(),f=t.clone().sub(cam.position).normalize(),up=new Vector3(0,1,0);
   const r=new Vector3(f.y*up.z-f.z*up.y,f.z*up.x-f.x*up.z,f.x*up.y-f.y*up.x).normalize(),u=new Vector3(r.y*f.z-r.z*f.y,r.z*f.x-r.x*f.z,r.x*f.y-r.y*f.x);
   const d=this.clone().sub(cam.position),z=d.x*f.x+d.y*f.y+d.z*f.z,k=1/Math.tan(cam.fov/2*Math.PI/180);
-  this.x=(d.x*r.x+d.y*r.y+d.z*r.z)*k/z/cam.aspect;this.y=(d.x*u.x+d.y*u.y+d.z*u.z)*k/z;this.z=z>0?.5:2;return this}}
+  this.x=(d.x*r.x+d.y*r.y+d.z*r.z)*k/z/cam.aspect;this.y=(d.x*u.x+d.y*u.y+d.z*u.z)*k/z;this.z=z>0&&!globalThis.__noPick?.5:2;return this}}
 class Obj{constructor(){this.position=new Vector3();this.rotation={x:0,y:0,z:0};this.scale=new Vector3(1,1,1);this.quaternion={copy(){}};this.children=[];this.parent=null;this.visible=true}
  add(...o){o.forEach(c=>{c.parent=this;this.children.push(c)});return this}removeFromParent(){if(this.parent){this.parent.children=this.parent.children.filter(c=>c!==this);this.parent=null}return this}}
 export class Scene extends Obj{constructor(){super();globalThis.__scene=this}}

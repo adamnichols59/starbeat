@@ -1,5 +1,6 @@
 import {tick,el} from './dom.mjs';
 import {Vector3} from './three-stub.mjs';
+globalThis.__noPick=true;// tests tap blocks, not animals; animal taps are tested through the herd
 let seed=+(process.env.SEED||7);Math.random=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
 const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)process.exitCode=1};
 let aimFrom=[0.5,20,0.5],aimTo=[0.5,0,0.5];
@@ -44,7 +45,7 @@ ok(h.list.filter(a=>a.k===4).every(a=>B.icy(a.x,a.z))&&h.list.filter(a=>a.sw).ev
 ok(h.list.every(a=>a.gone||(a.sw||h._stand(a.x,a.y,a.z,a.k))),'after a minute every animal stands on something');
 console.log('animals',h.list.map(a=>[B.ANIMALS[a.k].id,a.x,a.y,a.z,a.mode,a.act,a.pen,a.leaving].join(' ')).join(' | '));
 // pen one: fence a ring of 2-high blocks around animal 0
-bank=10000;const a=h.list.find(x=>!x.gone&&x.k<4&&x.y===0&&Math.abs(x.x)<18&&Math.abs(x.z)<18&&B.colKind(x.x,x.z)===0);if(!a){console.log('no land animal');process.exit(0)}h.tap(a);a.stay=999;const ax=a.x,az=a.z,ay=a.y;
+bank=10000;const a=h.list.find(x=>!x.gone&&x.k<4&&x.y===0&&Math.abs(x.x)<14&&Math.abs(x.z)<14&&B.colKind(x.x,x.z)===0);if(!a){console.log('no land animal');process.exit(0)}h.tap(a);a.stay=999;const ax=a.x,az=a.z,ay=a.y;
 b.setTool('place');b.setType(3);
 const ring=[];for(let x=ax-2;x<=ax+2;x++)for(let z=az-2;z<=az+2;z++)if(Math.max(Math.abs(x-ax),Math.abs(z-az))===2)ring.push([x,z]);
 for(const[x,z]of ring){const y=(()=>{for(let y=ay+4;y>-8;y--)if(c(x,y-1,z)>=0&&c(x,y-1,z)!==B.WATER&&c(x,y,z)===-1)return y})();aimFrom=[x+.5,30,z+.5];aimTo=[x+.5,-8,z+.5];b._tap(10,10)}
@@ -91,3 +92,16 @@ b.dispose();console.log('sounds',[...new Set(sounds)].join(','));
  T+=12*H;b3=mk2(d,saved3,T-12*H,T);h3=b3._herd;for(let i=0;i<10;i++)tick(50);
  for(let r=0;r<12;r++){const s4=b3.animals();b3.dispose();for(const x of s4)x[5]=T;T+=40*H;b3=mk2(d,s4,T-40*H,T);h3=b3._herd;for(let i=0;i<10;i++)tick(50);if(process.env.DBG)console.log('open',r,h3.list.filter(a=>a.pen).length,h3._regions().map(R=>R.members.length+'/'+R.cap+' n'+R.nodes.length).join(' '))}
  const cap=h3._regions()[0].cap,n=h3.list.filter(a=>a.pen).length;ok(n<=cap&&n>=cap-2,'pen fills up to its room and stops: '+n+' of '+cap);b3.dispose()}
+// the player: flies, falls with gravity, steps up one block, walls stop her
+{let d=B.HDR;const put=(x,y,z,t)=>{d+=AL[x+24]+AL[y+8]+AL[z+24]+AL[t]};for(let x=3;x<12;x++)for(let z=8;z<13;z++)put(x,0,z,3);for(let y=0;y<2;y++)for(let z=8;z<13;z++)put(-3,y,z,3);
+ const b4=createBuilder(el,{blocks:d,onPlace:()=>true,onRemove(){},onChange(){},onNotice:t=>notes.push(t),sfx(){}});const p=b4._pl;
+ p.x=.5;p.z=10.5;p.y=0;const run=(s)=>{for(let i=0;i<s*20;i++)tick(50)};
+ ok(!b4.gravity(),'flying to start');b4.lift(1);run(1);ok(p.y>3,'flies up: y='+p.y.toFixed(2));b4.lift(0);run(1);const y1=p.y;run(1);ok(Math.abs(p.y-y1)<.05,'hovers when not pressing');
+ b4.gravity(true);run(2);ok(Math.abs(p.y)<.01&&p.ground,'falls to the ground with gravity: y='+p.y.toFixed(2));
+ // walk +x into the 1-high block at x=3: steps up onto it (camera faces -x.. so set stick by world direction)
+ const cam=b4._cam,t=b4._controls.target;cam.position.set(t.x-6,t.y+3,t.z);// looking toward +x
+ b4.stick(0,1);run(1.5);b4.stick(0,0);run(.5);ok(p.x>4&&Math.abs(p.y-1)<.01,'steps up onto a one-block step: x='+p.x.toFixed(2)+' y='+p.y.toFixed(2));
+ cam.position.set(t.x+6,t.y+3,t.z);b4.stick(0,1);run(4);b4.stick(0,0);ok(p.x>-2.35&&p.x<-1.5,'a two-high wall stops her: x='+p.x.toFixed(2));
+ b4.jump();run(.15);ok(p.vy>0||p.y>.1,'jump');run(1.5);
+ const bx=Math.floor(p.x),bz=Math.floor(p.z);b4.setTool('place');aimFrom=[bx+.5,30,bz+.5];aimTo=[bx+.5,-8,bz+.5];const before=notes.length;b4._tap(1,1);ok(notes.at(-1)==='That is where you are.','no block inside the player');
+ p.y=-20;run(.2);ok(p.y>=-1&&notes.at(-1)==='Back to the island!','falling off the island brings her back');b4.dispose()}

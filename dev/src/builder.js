@@ -3,7 +3,7 @@
 import {WebGLRenderer,Scene,PerspectiveCamera,BufferGeometry,BufferAttribute,Mesh,MeshBasicMaterial,CanvasTexture,NearestFilter,SRGBColorSpace,Raycaster,Vector2,Vector3,Box3,LineSegments,EdgesGeometry,BoxGeometry,LineBasicMaterial,DoubleSide} from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 
-import {HALF,SIZE,MAXY,MINY,WATER,DUG,K,decode,encode,LOOKS,lookOf,groundAt,colKind,getAtlas,TS,ANIM,ANIMALS,FARM,animalParts,createHerd} from './blocks.js';
+import {HALF,SIZE,MAXY,MINY,WATER,DUG,K,decode,encode,LOOKS,lookOf,groundAt,colKind,getAtlas,TS,ANIM,ANIMALS,FARM,animalParts,avatarParts,createHerd} from './blocks.js';
 const inB=(x,y,z)=>x>=-HALF&&x<HALF&&z>=-HALF&&z<HALF&&y>MINY&&y<MAXY;
 const NL=SIZE*SIZE,gi=(x,y,z)=>(x+HALF)+(z+HALF)*SIZE+(y-MINY)*NL;
 
@@ -20,7 +20,7 @@ const FACES=[ // normal, 4 corners (ccw from outside), shade, tile slot (0 top,1
  {n:[0,0,1],v:[[0,0,1],[1,0,1],[1,1,1],[0,1,1]],s:.62,slot:1},
  {n:[0,0,-1],v:[[1,0,0],[0,0,0],[0,1,0],[1,1,0]],s:.62,slot:1}];
 
-export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,now=()=>Date.now(),onPlace,onRemove,onChange,onNotice,onAnimals=()=>{},onEscape=()=>{},sfx}){
+export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity=false,now=()=>Date.now(),onPlace,onRemove,onChange,onNotice,onAnimals=()=>{},onEscape=()=>{},sfx}){
  const map=decode(blocks),U=new Int16Array(NL*-MINY).fill(-2);
  for(const[k,t]of map){const[x,y,z]=k.split(',').map(Number);if(y>=0)continue;
   if(t===DUG&&(colKind(x,z)>=2||!(GROUND[gi(x,y,z)]>=0&&GROUND[gi(x,y,z)]!==WATER))){map.delete(k);continue}// a dig where the coast is now sea
@@ -71,10 +71,11 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,now=()=
  function flash(x,y,z){mark.position.set(x+.5,y+.5,z+.5);mark.visible=true;markT=performance.now();need=true}
 
  const controls=new OrbitControls(camera,cvs);
- controls.enableDamping=true;controls.dampingFactor=.12;controls.minDistance=4;controls.maxDistance=120;controls.maxPolarAngle=1.48;controls.rotateSpeed=.8;controls.zoomSpeed=1.1;
- controls.touches={ONE:0,TWO:2};// ROTATE, DOLLY_PAN
- const home=()=>{let top=0;for(const k of map.keys()){const y=+k.split(',')[1];if(y>top)top=y}const f=camera.aspect<1?Math.pow(1/camera.aspect,.75):1,ty=Math.min(8,Math.max(0,top/2));controls.target.set(0,ty,0);camera.position.set(27*f,ty+24*f,32*f);controls.update();need=true};
- controls.addEventListener('change',()=>{const t=controls.target,b=new Box3(new Vector3(-HALF,MINY+2,-HALF),new Vector3(HALF,MAXY-4,HALF));const c=t.clone().clamp(b.min,b.max);if(!c.equals(t)){camera.position.add(c.clone().sub(t));t.copy(c)}need=true});
+ controls.enableDamping=true;controls.dampingFactor=.12;controls.minDistance=2.5;controls.maxDistance=45;controls.enablePan=false;controls.maxPolarAngle=1.48;controls.rotateSpeed=.8;controls.zoomSpeed=1.1;
+ controls.touches={ONE:0,TWO:3};// ROTATE, DOLLY_ROTATE: the camera follows the player, so no sliding
+ // the camera sits behind the player, looking a little down
+ const home=()=>{const f=camera.aspect<1?1.25:1,t=new Vector3(pl.x,pl.y+1.1,pl.z);controls.target.copy(t);camera.position.set(pl.x-Math.sin(pl.h)*7*f,pl.y+4.2*f,pl.z-Math.cos(pl.h)*7*f);controls.update();need=true};
+ controls.addEventListener('change',()=>{need=true});
 
  // voxel ray walk from the camera through the touched point
  const ray=new Raycaster(),ndc=new Vector2();
@@ -101,6 +102,7 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,now=()=
   if(!inB(x,y,z)){onNotice(y>=MAXY?'That is as high as you can build.':y<=MINY?'That is the bottom of the island.':'That spot is past the edge of the island.');return false}
   const c=cell(x,y,z);if(c!==-1&&c!==WATER)return false;
   if(herd&&herd.occupied(x,y,z)){onNotice('An animal is standing there.');return false}
+  if(inPlayer(x,y,z)){onNotice('That is where you are.');return false}
   if(!onPlace()){onNotice('Out of blocks. Play a round to earn more.');return false}
   map.set(K(x,y,z),t);if(y<0)U[gi(x,y,z)]=t;if(!fromUndo)undo.push({a:'add',x,y,z,t});sfx('place');build();flash(x,y,z);save();return true}
  function remove(x,y,z,fromUndo){
@@ -182,7 +184,7 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,now=()=
    const dd=Math.hypot(cx-sx,cy-sy);if(dd<rad&&dd<bd){bd=dd;best=a}}
   return best}
  let lastT=performance.now(),clock=0;
- function animate(){const now=performance.now(),dt=Math.min(.1,(now-lastT)/1000);lastT=now;clock+=dt;herd.update(dt);
+ function animate(){const now=performance.now(),dt=Math.min(.1,(now-lastT)/1000);lastT=now;clock+=dt;herd.update(dt);playerUpdate(dt);
   const live=new Set();
   for(const a of herd.list){live.add(a.id);const o=meshFor(a),p=herd.pose(a);
    o.root.position.set(p.x,p.y+(p.moving?Math.abs(Math.sin(a.phase))*.045:0),p.z);
@@ -201,6 +203,58 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,now=()=
    q.vy-=q.g*dt;q.m.position.y+=q.vy*dt;q.m.quaternion.copy(camera.quaternion);q.m.scale.setScalar(q.s*(1+q.t*.4));q.m.material.opacity=Math.min(1,(q.life-q.t)*3)}
   if(herd.list.length||parts.length)need=true}
 
+ /* ---------- the player ---------- */
+ // The player's character. Flies by default; with gravity on she walks, jumps and swims. Blocks are solid to her, the sea is not.
+ const R=.3,PH=1.4,pl={x:.5,y:0,z:.5,vx:0,vy:0,vz:0,h:0,ground:false,grav:!!gravity,phase:0,wet:false};
+ const stick={x:0,y:0};let lift=0,jumpQ=false;
+ const psolid=(x,y,z)=>{if(x<-HALF||x>=HALF||z<-HALF||z>=HALF||y>=MAXY+8)return true;const c=cell(x,y,z);return c>=0&&c!==WATER};
+ function hits(px,py,pz){for(let x=Math.floor(px-R);x<=Math.floor(px+R-1e-6);x++)for(let y=Math.floor(py);y<=Math.floor(py+PH-1e-6);y++)for(let z=Math.floor(pz-R);z<=Math.floor(pz+R-1e-6);z++)if(psolid(x,y,z))return true;return false}
+ function inPlayer(x,y,z){return x+1>pl.x-R&&x<pl.x+R&&z+1>pl.z-R&&z<pl.z+R&&y+1>pl.y&&y<pl.y+PH}
+ function spawn(){for(let r=0;r<24;r++)for(let dx=-r;dx<=r;dx++)for(const dz of[r-Math.abs(dx),-(r-Math.abs(dx))]){const x=dx,z=dz+2;
+   if(cell(x,0,z)===-1&&cell(x,1,z)===-1&&psolid(x,-1,z)){pl.x=x+.5;pl.y=0;pl.z=z+.5;pl.vx=pl.vy=pl.vz=0;return}}
+  pl.x=.5;pl.z=.5;pl.y=MAXY}
+ spawn();
+ const PG=avatarParts(),pRoot=new Mesh(geo(PG.body),aMat),pHead=new Mesh(geo(PG.head),aMat);pHead.position.set(...PG.hp);pRoot.add(pHead);
+ const pLimbs=PG.legs.map(l=>{const m=new Mesh(geo(l.G),aMat);m.position.set(...l.pivot);pRoot.add(m);return m});
+ const pSh=new Mesh(shGeo,shMat);pSh.scale.setScalar(.75);pSh.renderOrder=1;scene.add(pRoot,pSh);
+ const fwd=new Vector3();
+ function playerUpdate(dt){
+  camera.getWorldDirection?camera.getWorldDirection(fwd):fwd.set(controls.target.x-camera.position.x,0,controls.target.z-camera.position.z);
+  let fx=fwd.x,fz=fwd.z;const fl=Math.hypot(fx,fz)||1;fx/=fl;fz/=fl;
+  const mx=(fx*stick.y-fz*stick.x),mz=(fz*stick.y+fx*stick.x),mag=Math.min(1,Math.hypot(stick.x,stick.y));
+  pl.wet=cell(Math.floor(pl.x),Math.floor(pl.y+.4),Math.floor(pl.z))===WATER;
+  const sp=pl.grav?(pl.wet?2.4:4.3):6.5,acc=Math.min(1,dt*10);
+  pl.vx+=(mx*sp-pl.vx)*acc;pl.vz+=(mz*sp-pl.vz)*acc;
+  if(pl.grav){
+   if(pl.wet){pl.vy+=(-8*dt);pl.vy=Math.max(pl.vy,-1.6);if(lift>0||jumpQ)pl.vy=Math.min(3,pl.vy+14*dt)}
+   else{pl.vy-=22*dt;pl.vy=Math.max(pl.vy,-20);if((jumpQ||lift>0)&&pl.ground)pl.vy=8}
+  }else pl.vy+=(lift*5.5-pl.vy)*acc;
+  jumpQ=false;
+  const steps=Math.ceil(Math.max(Math.abs(pl.vx),Math.abs(pl.vy),Math.abs(pl.vz))*dt/.25)||1,sdt=dt/steps;pl.ground=false;
+  for(let i=0;i<steps;i++){
+   let nx=pl.x+pl.vx*sdt;if(!hits(nx,pl.y,pl.z))pl.x=nx;else{if(pl.grav&&!hits(nx,pl.y+1.05,pl.z)&&onFloor())pl.vy=8;pl.vx=0}
+   let nz=pl.z+pl.vz*sdt;if(!hits(pl.x,pl.y,nz))pl.z=nz;else{if(pl.grav&&!hits(pl.x,pl.y+1.05,nz)&&onFloor())pl.vy=8;pl.vz=0}
+   let ny=pl.y+pl.vy*sdt;if(!hits(pl.x,ny,pl.z))pl.y=ny;else{if(pl.vy<0){pl.ground=true;pl.y=Math.floor(ny)+1}else pl.y=Math.floor(ny+PH)-PH-.001;pl.vy=0}}
+  if(!pl.ground&&pl.grav&&hits(pl.x,pl.y-.05,pl.z))pl.ground=true;
+  if(pl.y<MINY-6){spawn();home();onNotice('Back to the island!')}
+  const hs=Math.hypot(pl.vx,pl.vz);if(hs>.3){const want=Math.atan2(pl.vx,pl.vz);let d=want-pl.h;d=Math.atan2(Math.sin(d),Math.cos(d));pl.h+=d*Math.min(1,dt*10)}
+  pl.phase+=dt*hs*2.6;
+  // pose
+  const flying=!pl.grav&&!pl.ground,bob=flying?Math.sin(clock*2.2)*.06:0;
+  pRoot.position.set(pl.x,pl.y+bob,pl.z);pRoot.rotation.y=pl.h;pRoot.rotation.x=flying?Math.min(.35,hs*.06):0;
+  const sw=Math.sin(pl.phase)*Math.min(.7,hs*.18);
+  if(flying){pLimbs[0].rotation.x=.35;pLimbs[1].rotation.x=.2;pLimbs[2].rotation.z=-.9;pLimbs[3].rotation.z=.9;pLimbs[2].rotation.x=pLimbs[3].rotation.x=0}
+  else{pLimbs[0].rotation.x=sw;pLimbs[1].rotation.x=-sw;pLimbs[2].rotation.x=-sw;pLimbs[3].rotation.x=sw;pLimbs[2].rotation.z=pLimbs[3].rotation.z=0}
+  pHead.rotation.y=hs<.3?Math.sin(clock*.7)*.2:0;
+  // shadow on the floor below
+  let sy=null;for(let y=Math.floor(pl.y);y>=MINY;y--){if(psolid(Math.floor(pl.x),y,Math.floor(pl.z))){sy=y+1;break}}
+  pSh.visible=sy!==null&&pl.y-sy<12;if(pSh.visible)pSh.position.set(pl.x,sy+.02,pl.z);
+  if(flying&&hs>1&&Math.random()<dt*6)fx('sparkle',pl.x,pl.y+.3,pl.z);
+  // the camera follows: move it by as much as the player moved
+  const t=controls.target,dx=pl.x-t.x,dy=pl.y+1.1-t.y,dz=pl.z-t.z;if(dx||dy||dz){camera.position.x+=dx;camera.position.y+=dy;camera.position.z+=dz;t.set(pl.x,pl.y+1.1,pl.z)}
+  need=true}
+ function onFloor(){return pl.ground||hits(pl.x,pl.y-.05,pl.z)}
+
  const ro=new ResizeObserver(size);ro.observe(el);size();home();
  function loop(){if(!alive)return;raf=requestAnimationFrame(loop);if(document.hidden){lastT=performance.now();return}controls.update();animate();
   if(mark.visible){const a=(performance.now()-markT)/600;if(a>=1)mark.visible=false;else mark.material.opacity=.9*(1-a);need=true}
@@ -208,12 +262,14 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,now=()=
   if(need){need=false;renderer.render(scene,camera)}}
  build();loop();
  return{
-  setTool(t){tool=t},setType(t){type=t},count,animals:()=>herd.save(),pens:()=>herd.pens(),feed(n){const r=herd.feed(n);if(r.fed){sfx('pet',0);onAnimals(herd.save())}need=true;return r},
+  setTool(t){tool=t},setType(t){type=t},count,
+  // player controls: stick x right, y forward (-1..1); lift 1 up or jump, -1 down; gravity on walks, off flies
+  stick(x,y){stick.x=x;stick.y=y},lift(v){lift=v},jump(){jumpQ=true},gravity(on){if(on===undefined)return pl.grav;pl.grav=!!on;pl.vy=0;return pl.grav},_pl:pl,animals:()=>herd.save(),pens:()=>herd.pens(),feed(n){const r=herd.feed(n);if(r.fed){sfx('pet',0);onAnimals(herd.save())}need=true;return r},
   undo(){const u=undo.pop();if(!u)return false;if(u.a==='dig')undig(u.x,u.y,u.z);else if(u.a==='add')remove(u.x,u.y,u.z,true);else if(!place(u.x,u.y,u.z,u.t,true))undo.push(u);return true},
   canUndo:()=>undo.length>0,
   recenter:home,
   snapshot(){try{renderer.render(scene,camera);const c=document.createElement('canvas');c.width=192;c.height=120;const x=c.getContext('2d');const s=cvs,ar=s.width/s.height,w=ar>1.6?s.height*1.6:s.width,h=w/1.6;x.fillStyle='#1d1546';x.fillRect(0,0,192,120);x.drawImage(s,(s.width-w)/2,(s.height-h)/2,w,h,0,0,192,120);return c.toDataURL('image/jpeg',.7)}catch(e){return''}},
-  dispose(){alive=false;cancelAnimationFrame(raf);ro.disconnect();controls.dispose();removeEventListener('pointerup',pu);removeEventListener('pointercancel',pc);solid.geometry.dispose();see.geometry.dispose();tex.dispose();for(const n in anims){const a=anims[n];a.mesh.geometry.dispose();a.mesh.material.dispose();a.tex.dispose()}KG.forEach(k=>{k.body.dispose();k.head.dispose();k.legs.forEach(l=>l.g.dispose())});shGeo.dispose();shMat.dispose();aMat.dispose();fxG.forEach(g=>g.dispose());fxT.dispose();parts.forEach(q=>q.m.material.dispose());renderer.dispose();try{renderer.forceContextLoss()}catch(e){}cvs.remove()},
+  dispose(){alive=false;cancelAnimationFrame(raf);ro.disconnect();controls.dispose();removeEventListener('pointerup',pu);removeEventListener('pointercancel',pc);solid.geometry.dispose();see.geometry.dispose();tex.dispose();for(const n in anims){const a=anims[n];a.mesh.geometry.dispose();a.mesh.material.dispose();a.tex.dispose()}pRoot.geometry.dispose();pHead.geometry.dispose();pLimbs.forEach(m=>m.geometry.dispose());KG.forEach(k=>{k.body.dispose();k.head.dispose();k.legs.forEach(l=>l.g.dispose())});shGeo.dispose();shMat.dispose();aMat.dispose();fxG.forEach(g=>g.dispose());fxT.dispose();parts.forEach(q=>q.m.material.dispose());renderer.dispose();try{renderer.forceContextLoss()}catch(e){}cvs.remove()},
   _pick:pick,_tap:tap,_cam:camera,_controls:controls,_herd:herd,_cell:cell,_animate:animate,
  };
 }

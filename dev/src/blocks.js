@@ -330,3 +330,20 @@ export function createHerd({cell,natural,glow=()=>[],saved=[],now=()=>Date.now()
   save:()=>list.filter(a=>farm(a)&&a.pen&&!a.gone).slice(0,40).map(a=>[a.k,a.x,a.y,a.z,Math.round(a.born),Math.round(a.fed)]),
   _stand:stand,_bfs:bfs,_spawnEdge:spawnEdge,_ni:ni,_regions:()=>regions,_escape:()=>escape}
 }
+
+/* ---------- the player ---------- */
+// The player's own character in the block worlds: long wavy hair, white tee, sage pants, gray sneakers. Feet at y 0, facing +z, about 1.4 blocks tall.
+// legs[0,1] are legs, legs[2,3] are arms, each with a pivot so they can swing.
+export function avatarParts(){
+ const body=NG(),head=NG(),legs=[],S='#f0c3a0',H='#9a6034',HL='#c48b56',T='#f7f7fb',P='#a9b59a';
+ const hair=(x,y,z)=>y<.78||Math.sin(x*40+y*18)>.55;// lighter waves toward the ends
+ ell(body,0,.62,0,.2,.22,.15,T);ell(body,0,.43,0,.18,.07,.14,P);
+ ell(body,0,.86,-.11,.24,.34,.11,H,{col:HL,f:hair});// long hair down the back
+ for(const s of[-1,1]){ell(body,s*.19,.8,.03,.07,.26,.08,H,{col:HL,f:hair});ell(body,s*.21,.6,.02,.055,.1,.06,HL)}
+ const hp=[0,.86,0];ell(head,0,1.08,0,.22,.21,.2,S);ell(head,0,1.13,-.035,.235,.205,.215,H,{col:S,f:(x,y,z)=>z>.08&&y<1.16-Math.max(0,x)*.4});
+ ell(head,.09,1.25,.13,.12,.04,.07,H);
+ eyes(head,.075,1.07,.19,.035,.042);blush(head,.125,1.0,.17);ell(head,0,.985,.19,.055,.026,.012,'#b5534a');ell(head,0,.995,.198,.042,.01,.008,'#ffffff');
+ for(const s of[-1,1]){const G=NG();ell(G,s*.09,.23,0,.08,.2,.085,P);ell(G,s*.09,.045,.04,.085,.05,.11,'#7d8084');ell(G,s*.09,.015,.04,.088,.018,.112,'#e8e8ea');legs.push({G,pivot:[s*.09,.42,0]})}
+ for(const s of[-1,1]){const G=NG();ell(G,s*.23,.74,0,.07,.07,.07,T);ell(G,s*.25,.6,0,.055,.14,.055,S);ell(G,s*.26,.46,0,.05,.05,.05,S);legs.push({G,pivot:[s*.21,.8,0]})}
+ const rel=(G,p)=>{for(let i=0;i<G.p.length;i+=3){G.p[i]-=p[0];G.p[i+1]-=p[1];G.p[i+2]-=p[2]}return G};
+ return{body,head:rel(head,hp),hp,legs:legs.map(l=>({G:rel(l.G,l.pivot),pivot:l.pivot}))}}
