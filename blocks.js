@@ -191,7 +191,9 @@ const DIRS=[[1,0],[-1,0],[0,1],[0,-1]],DIR8=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,
 export const isEdge=(x,z)=>x===-HALF||x===HALF-1||z===-HALF||z===HALF-1;
 const HOUR=36e5;
 export const TIMES={GROW:48*HOUR,BREED:3*HOUR,FULL:12*HOUR,HUNGRY:24*HOUR,STARVE:72*HOUR,ESCAPE_GAP:24*HOUR,ESCAPE_WAIT:25};
-export function createHerd({cell,natural,glow=()=>[],saved=[],now=()=>Date.now(),since=0,lastEscape=0,rand=Math.random,onEvent=()=>{}}){
+// player(): where the player stands {x,y,z,fast} or null (island view). Animals the player bumps or taps follow her for a while,
+// so she can lead them into a pen; wild ones step away when she runs at them, so she can herd them.
+export function createHerd({cell,natural,glow=()=>[],saved=[],now=()=>Date.now(),since=0,lastEscape=0,rand=Math.random,onEvent=()=>{},player=()=>null}){
  const list=[];let uid=1,spawnT=4,checkI=0,checkT=0,dirty=true,caught=false,clock=0,breedT=20,regions=[],escape=null,swimOk=null;
  const inXZ=(x,z)=>x>=-HALF&&x<HALF&&z>=-HALF&&z<HALF;
  const solid=t=>t>=0&&t!==WATER;
@@ -222,7 +224,7 @@ export function createHerd({cell,natural,glow=()=>[],saved=[],now=()=>Date.now()
  const adult=a=>growth(a)>=1;
  const hungry=a=>farm(a)&&a.pen&&now()-a.fed>TIMES.HUNGRY;
  const starving=a=>farm(a)&&a.pen&&now()-a.fed>TIMES.STARVE;
- function add(k,x,y,z,pen){const a={id:uid++,k,x,y,z,fx:x,fy:y,fz:z,prog:1,path:[],mode:'idle',timer:.5+rand()*2,life:ANIMALS[k].sea?Infinity:60+rand()*80,pen:!!pen,stay:0,hop:0,h:rand()*Math.PI*2,sc:pen?1:0,act:'',phase:0,leaving:false,gone:false,born:0,fed:0,jump:0,hintT:rand()*4};list.push(a);return a}
+ function add(k,x,y,z,pen){const a={id:uid++,k,x,y,z,fx:x,fy:y,fz:z,prog:1,path:[],mode:'idle',timer:.5+rand()*2,life:ANIMALS[k].sea?Infinity:60+rand()*80,pen:!!pen,stay:0,hop:0,h:rand()*Math.PI*2,sc:pen?1:0,act:'',phase:0,leaving:false,gone:false,born:0,fed:0,jump:0,hintT:rand()*4,follow:0,fleeT:0,nearT:0};list.push(a);return a}
  function pickKind(){const tot=ANIMALS.reduce((s,a)=>s+a.w,0);let r=rand()*tot;for(let i=0;i<ANIMALS.length;i++){r-=ANIMALS[i].w;if(r<0)return i}return 0}
  const target=a=>a.path.length?a.path[a.path.length-1]:-1;
  const busy=(x,y,z,not)=>list.some(a=>a!==not&&!a.gone&&!a.sw&&(a.x===x&&a.y===y&&a.z===z||a.path.length&&a.path[0]===ni(x,y,z)));
@@ -250,6 +252,10 @@ export function createHerd({cell,natural,glow=()=>[],saved=[],now=()=>Date.now()
  function decide(a){const k=a.k,me=ni(a.x,a.y,a.z);a.act='';a.timer=.4;
   if(a.leaving&&!a.pen){if(isEdge(a.x,a.z)){a.gone=true;onEvent('leave',a);return}const p=bfs(me,k,200,edgeGoal);if(p){setPath(a,p);return}a.timer=2;return}
   if(a.stay>0)return;
+  if(a.follow>0){const P=player();if(P){const d=Math.hypot(P.x-(a.x+.5),P.z-(a.z+.5));
+    if(d>18){a.follow=0}else if(d<1.7){a.act='look';a.timer=.3;return}
+    else{const p=bfs(me,k,20,n=>n!==me&&Math.abs(nx_(n)+.5-P.x)<=1.5&&Math.abs(nz_(n)+.5-P.z)<=1.5&&Math.abs(ny_(n)-P.y)<=1.6&&!busy(nx_(n),ny_(n),nz_(n),a));
+     if(p){setPath(a,p.slice(0,3));a.timer=.15;return}a.act='look';a.timer=.5;return}}}
   const r=rand(),below=a.y-1,inW=cell(a.x,a.y,a.z)===WATER;
   if((k===0||k===2)&&r<.45&&cell(a.x,below,a.z)===100&&natural(a.x,below,a.z)){a.act='graze';a.timer=2.5+rand()*3;return}
   if((k===1||k===4)&&r<(k===4?.45:.35)&&!inW){const p=bfs(me,k,12,n=>cell(nx_(n),ny_(n),nz_(n))===WATER);if(p){setPath(a,p);a.act='wade';return}}
@@ -262,7 +268,7 @@ export function createHerd({cell,natural,glow=()=>[],saved=[],now=()=>Date.now()
   for(const[dx,dz]of DIRS){const X=a.x+dx,Z=a.z+dz;if(!inXZ(X,Z))continue;const y2=floorAt(X,Z,Math.min(MAXY-2,a.y+2),a.k);if(y2!==null){a.x=X;a.z=Z;a.y=y2;a.fx=X;a.fy=y2;a.fz=Z;a.path=[];a.prog=1;return true}}
   return false}
  function penCheck(a){if(a.gone||!farm(a))return;const out=canLeave(a);
-  if(!out&&!a.pen){a.pen=true;a.leaving=false;if(!a.fed)a.fed=now();onEvent('pen',a)}
+  if(!out&&!a.pen){a.pen=true;a.leaving=false;a.follow=0;if(!a.fed)a.fed=now();onEvent('pen',a)}
   else if(out&&a.pen){a.pen=false;a.life=50+rand()*60;onEvent('free',a)}}
  // pens: the floor each penned animal can reach. room for one animal per 6 floor squares, at least 2.
  function scanRegions(){regions=[];const done=new Set();
@@ -289,6 +295,7 @@ export function createHerd({cell,natural,glow=()=>[],saved=[],now=()=>Date.now()
   if(!okCol(Math.floor(a.px),Math.floor(a.pz),a.k)){const L=swimCols(a.k);let best=null,bd=9;for(const[x,z]of L){const d=Math.hypot(x+.5-a.px,z+.5-a.pz);if(d<bd){bd=d;best=[x,z]}}
    if(!best){a.gone=true;return}a.px=best[0]+.5;a.pz=best[1]+.5;a.path=[]}
   a.moving=false;
+  {const P=player();if(P&&(a.nearT-=dt)<=0&&Math.hypot(P.x-a.px,P.z-a.pz)<2.6&&P.y<1.5){a.nearT=7;onEvent('fx',{type:'heart',a});if(a.k===6){a.rise=2.2;onEvent('fx',{type:'spout',a})}onEvent('greet',a)}}
   if(a.stay>0){a.dx=0;a.dz=0;return}
   if(a.path.length){const[tx,tz]=a.path[a.path.length-1],dx=tx+.5-a.px,dz=tz+.5-a.pz,d=Math.hypot(dx,dz);
    if(d<.08){a.path.pop()}else{const st=Math.min(d,sp*dt);a.px+=dx/d*st;a.pz+=dz/d*st;a.dx=dx;a.dz=dz;a.moving=true;a.phase+=dt*sp*6}}
@@ -300,6 +307,10 @@ export function createHerd({cell,natural,glow=()=>[],saved=[],now=()=>Date.now()
    if(a.sc<1)a.sc=Math.min(1,a.sc+dt*2.5);
    if(a.hop>0)a.hop=Math.max(0,a.hop-dt);if(a.stay>0)a.stay=Math.max(0,a.stay-dt);
    if(a.sw){swimUpdate(a,dt);continue}
+   if(a.follow>0){a.follow=Math.max(0,a.follow-dt);if(a.follow>0&&a.prog>=1&&!a.path.length&&a.timer>.3)a.timer=.3}
+   if(!a.follow&&a.stay<=0&&!a.pen&&(a.fleeT-=dt)<=0){a.fleeT=.3;const P=player();if(P&&P.fast){const d=Math.hypot(P.x-(a.x+.5),P.z-(a.z+.5));
+    if(d<2.4&&Math.abs(P.y-a.y)<1.6){const me=ni(a.x,a.y,a.z),far=bfs(me,a.k,4).filter(n=>!busy(nx_(n),ny_(n),nz_(n),a)).sort((m,n)=>Math.hypot(P.x-nx_(n)-.5,P.z-nz_(n)-.5)-Math.hypot(P.x-nx_(m)-.5,P.z-nz_(m)-.5))[0];
+     if(far!==undefined&&far!==me){const p=bfs(me,a.k,4,n=>n===far);if(p){setPath(a,p);a.act='';a.hop=.3}}}}}
    if(farm(a)&&!a.pen&&!a.leaving){a.life-=dt;if(a.life<=0&&a.stay<=0){a.leaving=true;a.path=[];a.timer=0}}
    if(hungry(a)&&(a.hintT-=dt)<=0){a.hintT=3.5+rand()*2;onEvent('fx',{type:'food',a})}
    if(a.prog>=1&&!stand(a.x,a.y,a.z,a.k)&&!snap(a)){a.gone=true;onEvent('leave',a);continue}
@@ -329,7 +340,9 @@ export function createHerd({cell,natural,glow=()=>[],saved=[],now=()=>Date.now()
   let y=a.fy+(a.y-a.fy)*t+wet(a.fx,a.fy,a.fz)*(1-t)+wet(a.x,a.y,a.z)*t;if(a.jump)y+=Math.sin(t*Math.PI)*(1.4+a.jump*.15);else if(a.fy!==a.y)y+=Math.sin(t*Math.PI)*.35;
   if(a.hop>0)y+=Math.sin(a.hop/.45*Math.PI)*.35;return{x:x+.5,y,z:z+.5,moving:t<1,dx:a.x-a.fx,dz:a.z-a.fz,g}}
  return{list,update,pose,growth,hungry,changed(){dirty=true},
-  tap(a){a.stay=a.sw?6:25;a.hop=a.sw?0:.45;a.path=[];a.act='';a.timer=.3;if(farm(a)&&!a.pen){a.leaving=false;a.life=Math.max(a.life,40)}if(a.k===6){a.rise=2.2;onEvent('fx',{type:'spout',a})}onEvent('fx',{type:'heart',a})},
+  // she bumped or tapped it in character view: it comes along with her for 30 seconds
+  lead(a){if(a.sw){this.tap(a);return}a.follow=30;a.stay=0;a.hop=.45;a.path=[];a.act='';a.timer=.2;if(!a.pen){a.leaving=false;a.life=Math.max(a.life,60)}onEvent('fx',{type:'heart',a});onEvent('follow',a)},
+  tap(a){a.stay=a.sw?6:25;a.follow=0;a.hop=a.sw?0:.45;a.path=[];a.act='';a.timer=.3;if(farm(a)&&!a.pen){a.leaving=false;a.life=Math.max(a.life,40)}if(a.k===6){a.rise=2.2;onEvent('fx',{type:'spout',a})}onEvent('fx',{type:'heart',a})},
   // feed penned animals that have not eaten in 12 hours, hungriest first. returns how many ate and how many wanted to.
   feed(avail){const t=now(),want=list.filter(a=>farm(a)&&a.pen&&!a.gone&&t-a.fed>TIMES.FULL).sort((p,q)=>p.fed-q.fed),n=Math.max(0,Math.min(avail,want.length));
    for(const a of want.slice(0,n)){a.fed=t;a.hop=.45;onEvent('fx',{type:'food',a});onEvent('fx',{type:'heart',a})}if(escape&&escape.a.fed===t)escape=null;return{fed:n,want:want.length}},

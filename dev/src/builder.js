@@ -169,7 +169,10 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
   if(!ANIMALS[a.k].swim){const sh=new Mesh(shGeo,shMat);sh.position.y=.015;sh.renderOrder=1;root.add(sh);sh.scale.setScalar(a.k===3?1:a.k===4?.65:.9)}
   scene.add(root);o={root,head,legs,h:a.h};meshes.set(a.id,o);return o}
  const NAME=k=>ANIMALS[k].name;
- const herd=createHerd({cell,natural,glow:()=>glows,saved:animals,since,lastEscape,now,onEvent(type,a){
+ let followTold=0;
+ const herd=createHerd({cell,natural,glow:()=>glows,saved:animals,since,lastEscape,now,player:()=>mode==='player'&&pl?{x:pl.x,y:pl.y,z:pl.z,fast:Math.hypot(pl.vx,pl.vy*0,pl.vz)>2.8}:null,onEvent(type,a){
+  if(type==='follow'){sfx('pet',a.k);if(followTold++<2)onNotice(a.pen?`The ${NAME(a.k)} is following you around its pen.`:`The ${NAME(a.k)} is following you. Lead it into a pen and close it in.`);return}
+  if(type==='greet'){sfx('pet',a.k);return}
   if(type==='babiesAway'){onNotice(a===1?'A baby animal was born while you were away!':`${a} baby animals were born while you were away!`);onAnimals(herd.save());return}
   if(type==='hungry'){onNotice(a?'Your animals are hungry. Tap Feed so they do not run off.':'Some of your animals are hungry. Tap Feed.');return}
   if(type==='fx'){const p=herd.pose(a.a),hh=ANIMALS[a.a.k].h;fx(a.type,p.x,p.y+(a.type==='grass'?.1:a.type==='splash'?.05:hh*.8),p.z,a.type==='heart'?3:1);return}
@@ -180,7 +183,7 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
   if(type==='baby'){fx('heart',p.x,p.y+.5,p.z,4);sfx('hatch');onNotice(`A baby ${NAME(a.k)} was born!`);onAnimals(herd.save())}
   if(type==='escape'){fx('puff',p.x,p.y+.3,p.z,2);onNotice(`The hungry ${NAME(a.k)} jumped the fence and ran off. Feed your animals to keep them.`);onEscape();onAnimals(herd.save())}}});
  let petTold=0;
- function petAnimal(a){herd.tap(a);sfx('pet',a.k);if(a.k<FARM&&!a.pen&&petTold++<2)onNotice(`The ${NAME(a.k)} will wait here for a bit. Build a fence around it to keep it.`);need=true}
+ function petAnimal(a){if(mode==='player'){herd.lead(a);need=true;return}herd.tap(a);sfx('pet',a.k);if(a.k<FARM&&!a.pen&&petTold++<2)onNotice(`The ${NAME(a.k)} will wait here for a bit. Build a fence around it to keep it.`);need=true}
  const v3=new Vector3();
  function pickAnimal(cx,cy,h){const r=cvs.getBoundingClientRect();let best=null,bd=1e9;
   const hd=h?camera.position.distanceTo(v3.set(h.x+.5,h.y+.5,h.z+.5)):1e9;
@@ -195,7 +198,7 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
   const live=new Set();
   for(const a of herd.list){live.add(a.id);const o=meshFor(a),p=herd.pose(a);
    o.root.position.set(p.x,p.y+(p.moving?Math.abs(Math.sin(a.phase))*.045:0),p.z);
-   let want=o.h;if(a.stay>0)want=Math.atan2(camera.position.x-p.x,camera.position.z-p.z);else if(p.moving&&(p.dx||p.dz))want=Math.atan2(p.dx,p.dz);
+   let want=o.h;if(a.stay>0)want=Math.atan2(camera.position.x-p.x,camera.position.z-p.z);else if(a.follow>0&&!p.moving&&mode==='player')want=Math.atan2(pl.x-p.x,pl.z-p.z);else if(p.moving&&(p.dx||p.dz))want=Math.atan2(p.dx,p.dz);
    let d=want-o.h;d=Math.atan2(Math.sin(d),Math.cos(d));o.h+=d*Math.min(1,dt*7);o.root.rotation.y=o.h;
    if(a.k===6)o.legs[0].rotation.x=Math.sin(clock*1.6+a.id)*.28;
    else if(a.k===5)o.legs.forEach((m,i)=>m.rotation.y=Math.sin(clock*(p.moving?3:1.2)+(i<2?0:1.6))*(i%2?-.45:.45));
@@ -224,7 +227,7 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
  const PG=avatarParts(),pRoot=new Mesh(geo(PG.body),aMat),pHead=new Mesh(geo(PG.head),aMat);pHead.position.set(...PG.hp);pRoot.add(pHead);
  const pLimbs=PG.legs.map(l=>{const m=new Mesh(geo(l.G),aMat);m.position.set(...l.pivot);pRoot.add(m);return m});
  const pSh=new Mesh(shGeo,shMat);pSh.scale.setScalar(.75);pSh.renderOrder=1;scene.add(pRoot,pSh);
- const fwd=new Vector3();
+ const fwd=new Vector3(),bumps=new Map();
  function playerUpdate(dt){if(mode==='island')return;
   camera.getWorldDirection?camera.getWorldDirection(fwd):fwd.set(controls.target.x-camera.position.x,0,controls.target.z-camera.position.z);
   let wx=fwd.x,wz=fwd.z;const fl=Math.hypot(wx,wz)||1;wx/=fl;wz/=fl;
@@ -243,6 +246,10 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
    let nz=pl.z+pl.vz*sdt;if(!hits(pl.x,pl.y,nz))pl.z=nz;else{if(pl.grav&&!hits(pl.x,pl.y+1.05,nz)&&onFloor())pl.vy=8;pl.vz=0}
    let ny=pl.y+pl.vy*sdt;if(!hits(pl.x,ny,pl.z))pl.y=ny;else{if(pl.vy<0){pl.ground=true;pl.y=Math.floor(ny)+1}else pl.y=Math.floor(ny+PH)-PH-.001;pl.vy=0}}
   if(!pl.ground&&pl.grav&&hits(pl.x,pl.y-.05,pl.z))pl.ground=true;
+  for(const a of herd.list){if(a.gone||a.sw)continue;const q=herd.pose(a),ah=ANIMALS[a.k].h*(.5+.5*q.g),rr=R+(a.k===2?.36:a.k===3?.3:.3)*(.6+.4*q.g);
+   if(pl.y>=q.y+ah-.05||pl.y+PH<=q.y)continue;let dx=pl.x-q.x,dz=pl.z-q.z,d=Math.hypot(dx,dz);if(d>=rr)continue;if(d<1e-4){dx=1;dz=0;d=1}
+   const nx=q.x+dx/d*rr,nz=q.z+dz/d*rr;if(!hits(nx,pl.y,nz)){pl.x=nx;pl.z=nz}
+   const t=bumps.get(a.id);if(t===undefined||clock-t>2.5){bumps.set(a.id,clock);if(a.follow<5)herd.lead(a)}}
   if(pl.y<MINY-6){spawn();home();onNotice('Back to the island!')}
   const hs=Math.hypot(pl.vx,pl.vz);if(hs>.3){const want=Math.atan2(pl.vx,pl.vz);let d=want-pl.h;d=Math.atan2(Math.sin(d),Math.cos(d));pl.h+=d*Math.min(1,dt*10)}
   pl.phase+=dt*hs*2.6;

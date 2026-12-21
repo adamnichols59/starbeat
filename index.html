@@ -534,7 +534,7 @@ html.building,html.building body{overflow:hidden;height:100%}
     <button class="name" id="bName" aria-label="Rename world">World</button>
     <span class="pill" title="Blocks left"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" fill="#4a3326" stroke="#2fe6ff" stroke-width="1.5"/><rect x="1" y="1" width="14" height="5" fill="#2fae6a"/></svg><span id="bBank">0</span></span>
   </div>
-  <div id="bView"><div class="bstars"></div><div class="bhelp" id="bHelp">Drag to look around. Pinch to zoom.<br>Move with the stick, fly with the arrows. Tap to place a block.<br>Tap an animal and it waits. Fence it in to keep it.</div><div class="btoast" id="bToast"></div><div class="bstick" id="bStick" aria-label="Move"><i id="bKnob"></i></div><div class="bfly"><button class="btn" id="bUp" aria-label="Fly up"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true"><path d="M8 3l6 8H2z" fill="#fff"/></svg></button><button class="btn" id="bDn" aria-label="Fly down"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true"><path d="M8 13l6-8H2z" fill="#fff"/></svg></button></div><div class="bmodes"><button class="btn small" id="bViewSw">Island view</button><button class="btn small" id="bGrav" aria-pressed="false">Gravity off</button></div></div>
+  <div id="bView"><div class="bstars"></div><div class="bhelp" id="bHelp">Drag to look around. Pinch to zoom.<br>Move with the stick, fly with the arrows. Tap to place a block.<br>Bump or tap an animal and it follows you. Lead it into a pen to keep it.</div><div class="btoast" id="bToast"></div><div class="bstick" id="bStick" aria-label="Move"><i id="bKnob"></i></div><div class="bfly"><button class="btn" id="bUp" aria-label="Fly up"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true"><path d="M8 3l6 8H2z" fill="#fff"/></svg></button><button class="btn" id="bDn" aria-label="Fly down"><svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true"><path d="M8 13l6-8H2z" fill="#fff"/></svg></button></div><div class="bmodes"><button class="btn small" id="bViewSw">Island view</button><button class="btn small" id="bGrav" aria-pressed="false">Gravity off</button></div></div>
   <div class="bfoot">
     <div class="btools">
       <button class="btn sel" id="bPlace" aria-pressed="true">Build</button>
@@ -1009,7 +1009,7 @@ function showDen(){
 /* ---------- block worlds ---------- */
 let BL=null,BLP=null;
 // MODV: bump when blocks.js or builder.js change, so phones fetch the new pair instead of an old cached one
-const MODV='w9';
+const MODV='w10';
 function loadBlocks(){return BLP=BLP||import(`./blocks.js?v=${MODV}`).then(m=>BL=m).catch(e=>{BLP=null;throw e})}
 loadBlocks().catch(()=>{});
 const BLOCK_ICON='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="1" y="1" width="14" height="14" fill="#4a3326" stroke="#2fe6ff" stroke-width="1.5"/><rect x="1" y="1" width="14" height="5" fill="#2fae6a"/></svg>');

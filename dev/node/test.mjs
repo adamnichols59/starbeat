@@ -123,3 +123,11 @@ const put=(x,y,z,t)=>{d+=AL[x+24]+AL[y+8]+AL[z+24]+AL[t]};
  ok([0,1,2,3].every(k=>c6(bx,-1,bz-k)===B.WATER)&&c6(bx,-2,bz-3)===B.WATER,'with gravity on the sea fills the channel and its deeper end');
  ok(c6(bx+3,-1,bz-7)===-1,'a hole not joined to water stays dry');ok(c6(bx,0,bz)===-1,'water never rises above the sea');
  ok(B.countBlocks(ld)===0&&ld.includes('-'),'flowed water is saved and not counted as blocks');b6.dispose()}
+// animals and the player: solid to her, follow when led, step away when she runs at them
+{const b7=createBuilder(el,{blocks:'',onPlace:()=>true,onRemove(){},onChange(){},onNotice:t=>notes.push(t),sfx(){}});const h7=b7._herd,p=b7._pl,run=s=>{for(let i=0;i<s*20;i++)tick(50)};
+ run(.5);const a=h7.list.find(x=>x.k<4&&!x.gone&&x.y===0&&Math.abs(x.x)<20&&Math.abs(x.z)<20);
+ if(a){p.x=a.x+.5;p.z=a.z+.5+.2;p.y=0;run(.1);const q=h7.pose(a);ok(Math.hypot(p.x-q.x,p.z-q.z)>=.55,'she cannot stand inside an animal');ok(a.follow>0,'bumping it makes it follow her');
+  p.x=Math.max(-20,Math.min(20,a.x+.5+7));p.z=a.z+.5;run(10);const q2=h7.pose(a);ok(Math.hypot(p.x-q2.x,p.z-q2.z)<3,'it follows her 7 blocks: now '+Math.hypot(p.x-q2.x,p.z-q2.z).toFixed(1)+' away');
+  a.follow=0;a.stay=0;run(.5);const q3=h7.pose(a);const d0=Math.hypot(p.x-q3.x,p.z-q3.z);p.vx=5;p.x=q3.x-1.8;p.z=q3.z;b7.stick(0,0);
+  for(let i=0;i<10;i++){p.vx=5;tick(50)}run(2);const q4=h7.pose(a);ok(Math.hypot(p.x-q4.x,p.z-q4.z)>1.8,'running at it makes it step away: '+Math.hypot(p.x-q4.x,p.z-q4.z).toFixed(1))}
+ else ok(true,'no land animal to try');b7.dispose()}
