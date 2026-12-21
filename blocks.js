@@ -114,13 +114,13 @@ function ell(G,cx,cy,cz,rx,ry,rz,col,fn){const big=rx>.15,su=fn?20:big?14:10,sv=
  for(let j=0;j<=sv;j++){const v=j/sv*Math.PI,sy=Math.cos(v),sr=Math.sin(v);for(let i=0;i<=su;i++){const u=i/su*Math.PI*2,nx=sr*Math.cos(u),ny=sy,nz=sr*Math.sin(u);
   const x=cx+nx*rx,y=cy+ny*ry,z=cz+nz*rz;G.p.push(x,y,z);let n=[nx/rx,ny/ry,nz/rz];const l=Math.hypot(...n);n=n.map(a=>a/l);
   const s=Math.min(1.08,.62+.38*Math.max(0,n[0]*LD[0]+n[1]*LD[1]+n[2]*LD[2])+.08*Math.max(0,n[1])),c=fn&&fn.f(x,y,z)?F:C;G.c.push(c[0]*s,c[1]*s,c[2]*s)}}
- for(let j=0;j<sv;j++)for(let i=0;i<su;i++){const a=base+j*(su+1)+i,b=a+su+1;G.i.push(a,b,a+1,a+1,b,b+1)}}
+ for(let j=0;j<sv;j++)for(let i=0;i<su;i++){const a=base+j*(su+1)+i,b=a+su+1;G.i.push(a,a+1,b,a+1,b+1,b)}}// counter-clockwise seen from outside
 function cone(G,b,t,r,cols){const seg=10,base=G.p.length/3,ax=[t[0]-b[0],t[1]-b[1],t[2]-b[2]],L=Math.hypot(...ax),d=ax.map(v=>v/L);
  const up=Math.abs(d[1])<.9?[0,1,0]:[1,0,0],e1=[d[1]*up[2]-d[2]*up[1],d[2]*up[0]-d[0]*up[2],d[0]*up[1]-d[1]*up[0]],l1=Math.hypot(...e1),u1=e1.map(v=>v/l1),u2=[d[1]*u1[2]-d[2]*u1[1],d[2]*u1[0]-d[0]*u1[2],d[0]*u1[1]-d[1]*u1[0]];
  const rows=6;for(let j=0;j<=rows;j++){const f=j/rows,rr=r*(1-f);for(let i=0;i<=seg;i++){const a=i/seg*Math.PI*2,ca=Math.cos(a),sa=Math.sin(a);
   G.p.push(b[0]+ax[0]*f+(u1[0]*ca+u2[0]*sa)*rr,b[1]+ax[1]*f+(u1[1]*ca+u2[1]*sa)*rr,b[2]+ax[2]*f+(u1[2]*ca+u2[2]*sa)*rr);
   const n=[u1[0]*ca+u2[0]*sa,u1[1]*ca+u2[1]*sa,u1[2]*ca+u2[2]*sa],s=.7+.3*Math.max(0,n[0]*LD[0]+n[1]*LD[1]+n[2]*LD[2]),c=lin(cols[Math.floor(f*rows*1.5+a/Math.PI*.6)%cols.length]);G.c.push(c[0]*s,c[1]*s,c[2]*s)}}
- for(let j=0;j<rows;j++)for(let i=0;i<seg;i++){const a=base+j*(seg+1)+i,c=a+seg+1;G.i.push(a,c,a+1,a+1,c,c+1)}}
+ for(let j=0;j<rows;j++)for(let i=0;i<seg;i++){const a=base+j*(seg+1)+i,c=a+seg+1;G.i.push(a,a+1,c,a+1,c+1,c)}}
 const NG=()=>({p:[],c:[],i:[]});
 function eyes(G,x,y,z,rx,ry){for(const s of[-1,1]){ell(G,s*x,y,z,rx,ry,.02,'#1a1220');ell(G,s*x-s*.008,y+ry*.35,z+.018,rx*.36,rx*.36,.008,'#ffffff')}}
 function blush(G,x,y,z){for(const s of[-1,1])ell(G,s*x,y,z,.032,.018,.01,'#ff8fab')}
@@ -335,13 +335,18 @@ export function createHerd({cell,natural,glow=()=>[],saved=[],now=()=>Date.now()
 // The player's own character in the block worlds: long wavy hair, white tee, sage pants, gray sneakers. Feet at y 0, facing +z, about 1.4 blocks tall.
 // legs[0,1] are legs, legs[2,3] are arms, each with a pivot so they can swing.
 export function avatarParts(){
- const body=NG(),head=NG(),legs=[],S='#f0c3a0',H='#9a6034',HL='#c48b56',T='#f7f7fb',P='#a9b59a';
- const hair=(x,y,z)=>y<.78||Math.sin(x*40+y*18)>.55;// lighter waves toward the ends
+ const body=NG(),head=NG(),legs=[],S='#f0c3a0',T='#f7f7fb',P='#a9b59a';
+ const HC=['#8f5530','#a2653a','#b57947','#c48b56'],hc=y=>HC[y>.95?0:y>.8?1:y>.65?2:3];// darker roots, lighter honey ends
  ell(body,0,.62,0,.2,.22,.15,T);ell(body,0,.43,0,.18,.07,.14,P);
- ell(body,0,.86,-.11,.24,.34,.11,H,{col:HL,f:hair});// long hair down the back
- for(const s of[-1,1]){ell(body,s*.19,.8,.03,.07,.26,.08,H,{col:HL,f:hair});ell(body,s*.21,.6,.02,.055,.1,.06,HL)}
- const hp=[0,.86,0];ell(head,0,1.08,0,.22,.21,.2,S);ell(head,0,1.13,-.035,.235,.205,.215,H,{col:S,f:(x,y,z)=>z>.08&&y<1.16-Math.max(0,x)*.4});
- ell(head,.09,1.25,.13,.12,.04,.07,H);
+ // long wavy hair: strands of overlapping round bits that sway side to side as they fall
+ const strand=(G,x0,z0,y0,y1,r0,r1,ph,amp=.03)=>{for(let y=y0;y>=y1;y-=.05){const f=(y0-y)/(y0-y1),r=r0+(r1-r0)*f;ell(G,x0+Math.sin(y*11+ph)*amp*(.4+f),y,z0-f*.03,r*1.05,r*1.9,r*.95,hc(y))}};
+ for(let i=0;i<6;i++){const x=-.17+i*.068;strand(body,x,-.13-Math.abs(x)*.15,.96,.5,.08,.055,i*1.3)}// down the back
+ for(const s of[-1,1]){strand(body,s*.2,.0,.98,.56,.06,.045,s*2+1,.025);strand(body,s*.16,.07,.96,.6,.05,.04,s*3,.02)}// over the shoulders
+ const hp=[0,.86,0];ell(head,0,1.08,0,.22,.21,.2,S);
+ // hair over the top and back of the head, open at the face, parted to one side, with a swept fringe
+ ell(head,0,1.14,-.05,.245,.2,.22,HC[0]);ell(head,0,1.04,-.09,.24,.2,.17,HC[1]);
+ for(const s of[-1,1])ell(head,s*.2,1.02,.02,.06,.15,.09,HC[1]);
+ ell(head,.05,1.23,.12,.15,.06,.09,HC[0]);ell(head,-.1,1.21,.15,.08,.04,.05,HC[1]);ell(head,.16,1.17,.14,.06,.05,.05,HC[1]);
  eyes(head,.075,1.07,.19,.035,.042);blush(head,.125,1.0,.17);ell(head,0,.985,.19,.055,.026,.012,'#b5534a');ell(head,0,.995,.198,.042,.01,.008,'#ffffff');
  for(const s of[-1,1]){const G=NG();ell(G,s*.09,.23,0,.08,.2,.085,P);ell(G,s*.09,.045,.04,.085,.05,.11,'#7d8084');ell(G,s*.09,.015,.04,.088,.018,.112,'#e8e8ea');legs.push({G,pivot:[s*.09,.42,0]})}
  for(const s of[-1,1]){const G=NG();ell(G,s*.23,.74,0,.07,.07,.07,T);ell(G,s*.25,.6,0,.055,.14,.055,S);ell(G,s*.26,.46,0,.05,.05,.05,S);legs.push({G,pivot:[s*.21,.8,0]})}
