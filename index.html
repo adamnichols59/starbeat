@@ -204,6 +204,15 @@ h1,h2,h3{font-family:"Chakra Petch",Rubik,sans-serif;line-height:1.05;margin:0;f
 .kpi b{display:block;font-size:24px;font-family:"Chakra Petch",sans-serif}
 .kpi span{font-size:13px;color:var(--muted)}
 .hist{display:grid;gap:4px}
+button.kpi,button.stat{font:inherit;color:inherit;width:100%;cursor:pointer;position:relative}
+button.kpi:hover,button.stat:hover{border-color:var(--cyan)}
+button.kpi:focus-visible,button.stat:focus-visible{outline:3px solid var(--cyan)}
+button.kpi:after,button.stat:after{content:"";position:absolute;right:6px;top:6px;width:14px;height:10px;opacity:.7;background:no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 10'%3E%3Cpath d='M1 9l4-4 3 2 5-6' fill='none' stroke='%232fe6ff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.trend{width:100%;height:auto;display:block;margin-top:4px}
+.trend .tv{font:600 12px Rubik,system-ui,sans-serif;fill:var(--ink)}
+.trend .tl{font:600 11px Rubik,system-ui,sans-serif;fill:var(--ink)}
+.trend .ts{font:11px Rubik,system-ui,sans-serif;fill:var(--muted)}
+.tbox{margin-top:10px;padding:10px;background:var(--panel2);border:1px solid var(--line);border-radius:8px}
 .hrow{display:grid;grid-template-columns:5.6em minmax(0,1fr) 4.4em;gap:8px;align-items:center;font-size:14px}
 .hbar{height:10px;background:#0d0b26;border-radius:5px;overflow:hidden}
 .hbar i{display:block;height:100%;background:var(--good)}
@@ -366,10 +375,10 @@ html.building,html.building body{overflow:hidden;height:100%}
         <button class="btn big cyan" id="blitzBtn">Blitz<small>60 seconds, set a record</small></button>
       </div>
       <div class="stats">
-        <div class="stat"><b id="sMast">0</b><span>facts mastered</span></div>
-        <div class="stat"><b id="sStreak">0</b><span>day streak</span></div>
-        <div class="stat"><b id="sBest">0</b><span>best quest score</span></div>
-        <div class="stat"><b id="sBlitz">0</b><span>blitz record</span></div>
+        <button class="stat" data-trend="mast"><b id="sMast">0</b><span>facts mastered</span></button>
+        <button class="stat" data-trend="streak"><b id="sStreak">0</b><span>day streak</span></button>
+        <button class="stat" data-trend="quest"><b id="sBest">0</b><span>best quest score</span></button>
+        <button class="stat" data-trend="blitz"><b id="sBlitz">0</b><span>blitz record</span></button>
       </div>
       <div class="panel">
         <h3 style="font-size:18px">Table trophies</h3>
@@ -462,13 +471,15 @@ html.building,html.building body{overflow:hidden;height:100%}
       <h3 id="pHead" style="font-size:24px">Progress</h3>
       <p class="small muted" style="margin:4px 0 10px">A fact is mastered once it has been answered correctly within the speed bonus time on spaced visits. 7 × 8 and 8 × 7 count as one fact, so there are 91 facts from 0 to 12.</p>
       <div class="kpis" id="kpis"></div>
+      <p class="small muted" style="margin:8px 0 0">Tap any number to see its trend.</p>
     </div>
     <div class="pcols sec">
       <div class="panel">
         <h3>Facts grid</h3>
         <div style="overflow-x:auto"><table class="pgrid" id="pgrid"></table></div>
         <div class="legend"><span><i style="background:var(--good)"></i>Mastered</span><span><i style="background:var(--learn)"></i>Learning</span><span><i style="background:var(--tricky)"></i>Tricky lately</span><span><i style="background:var(--new);border:1px solid #6b62a8"></i>Not seen yet</span></div>
-        <p id="cellInfo" class="small" style="min-height:44px;margin:10px 0 0">Tap a square to see how that fact is going.</p>
+        <p id="cellInfo" class="small" style="min-height:44px;margin:10px 0 0">Tap a square to see how that fact is going and its last 5 tries.</p>
+        <div id="cellTrend"></div>
       </div>
       <div class="panel">
         <h3>Recent rounds</h3>
@@ -585,6 +596,7 @@ function migrate(o){const f=fresh();if(!o||typeof o!=='object'||!o.facts)return 
   s.worlds=Array.isArray(s.worlds)?s.worlds.filter(w=>w&&typeof w.d==='string'&&w.d.length%4===0).slice(0,MAX_WORLDS).map(w=>({id:String(w.id||Math.random().toString(36).slice(2,9)),name:String(w.name||'World').slice(0,24),c:+w.c||0,u:+w.u||0,d:w.d})):[];
   s.flDays=Array.isArray(s.flDays)?[...new Set(s.flDays.filter(d=>typeof d==='string'))].slice(-10):[];
   s.types=[...new Set([...START_TYPES,...(Array.isArray(s.types)?s.types.filter(t=>Number.isInteger(t)&&t>=0&&t<BTYPES.length):[])])].sort((a,b)=>a-b);
+  addTrendData(s,o);
   if(!o.v||o.v<3){const spent=(s.built||[]).reduce((n,id)=>n+(PLACES.find(p=>p.id===id)?.cost||0),0);s.earned=Math.max(+s.earned||0,s.blocks+spent);s.v=3}
   return s}
 let S=fresh();
@@ -774,12 +786,13 @@ function blitzPick(last){
   for(let t=0;t<6;t++){let r=Math.random()*tot,i=0;while(r>w[i]){r-=w[i];i++}const k=src[Math.min(i,src.length-1)];if(k!==last||src.length<2)return toQ(k)}
   return toQ(src[0]);
 }
-function record(k,ok,ms,hinted){
+function record(k,ok,ms,hinted,retry){
   const f=S.facts[k]||(S.facts[k]={box:0,seen:0,right:0,wrong:0,last:0,times:[],hist:[]});
   const first=!f.seen,fast=ok&&!hinted&&ms<=S.settings.fast*1000;
   f.seen++;f.last=Date.now();
   if(ok){f.right++;f.times=[...f.times,Math.round(ms)].slice(-5)}else f.wrong++;
   const res=!ok?'w':fast?'f':'s';f.hist=[...f.hist,res].slice(-6);
+  const e=[Math.round(Date.now()/1000),res,Math.round(ms),(hinted?1:0)|(retry?2:0)];if(first)f.first=e;f.log=[...(f.log||[]),e].slice(-5);
   if(!ok)f.box=0;else if(fast)f.box=first?2:Math.min(5,f.box+1);else if(hinted)f.box=Math.min(f.box,1);else f.box=Math.min(f.box+1,2);
   return res;
 }
@@ -874,7 +887,7 @@ function press(k){
 function submit(){
   const q=R.q[R.i],want=q.a*q.b,val=+R.buf;
   if(R.teach){if(val===want){R.busy=true;$('#teach').hidden=true;$('#qcard').hidden=false;sfx('right',0);setTimeout(next,350)}else{wobble('#teach');R.buf='';$('#ans').textContent='';$('#tAsk').textContent=`Type ${want} to lock it in.`}return}
-  const ms=performance.now()-R.t0,ok=val===want,res=record(q.k,ok,ms,R.hint);
+  const ms=performance.now()-R.t0,ok=val===want,res=record(q.k,ok,ms,R.hint,!!q.retry);
   if(!q.retry){R.first++;if(ok)R.firstOk++}
   if(ok){
     R.busy=true;R.combo++;R.best=Math.max(R.best,R.combo);R.ms.push(ms);
@@ -925,6 +938,7 @@ function finish(){
   let rec=false;if(blitz){if(r.firstOk>S.bestBlitz){rec=S.bestBlitz>0||r.firstOk>0;S.bestBlitz=r.firstOk}}else if(r.score>S.bestQuest){rec=S.bestQuest>0;S.bestQuest=r.score}
   const newDay=bumpStreak();
   S.history=[...S.history,{t:Date.now(),mode:r.mode,n:r.first,ok:r.firstOk,fast:r.fast,score:r.score,avg:r.ms.length?Math.round(r.ms.reduce((s,x)=>s+x,0)/r.ms.length):0,dur:Math.round((Date.now()-r.start)/1000)}].slice(-60);
+  noteRound(S.history[S.history.length-1]);
   let hatched=null;if(S.eggs>=3){S.eggs=0;hatched=hatch()}
   markFluencyDay();const unl=checkUnlock();const newTypes=checkTypes();save();
   show('results');$('#rTitle').textContent=blitz?'Blitz complete':`${r.name} defeated`;
@@ -1047,6 +1061,86 @@ $('#bHot').addEventListener('click',e=>{const t=e.target.closest('[data-btype],[
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&B)bFlush()});
 addEventListener('pagehide',()=>{if(B)bFlush()});
 
+/* ---------- trends ---------- */
+// Each fact keeps its first ever try and its last 5 tries: [seconds since 1970 (0 = from before dates were kept), 'f' fast | 's' right | 'w' miss, ms, 1 hint + 2 retry].
+// S.first holds the first round, quest and blitz (ok = every round since round 1 is known). S.days holds one line per day played, with the fact counts at the end of that day.
+function dKey(t){const d=new Date(t);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}
+function oldTries(f){const h=f.hist||[],t=[...(f.times||[])],out=[];for(let i=h.length-1;i>=0;i--){const r=h[i];out.unshift([0,r,r!=='w'&&t.length?t.pop():0,0])}return out}
+function keepDays(a){return a.length>61?[a[0],...a.slice(-60)]:a}
+function addTrendData(s,o){
+  s.history=Array.isArray(s.history)?s.history.filter(h=>h&&h.t):[];
+  for(const k in s.facts){const f=s.facts[k];if(!f||Array.isArray(f.log))continue;const old=oldTries(f);f.log=old.slice(-5);if(!f.first&&f.seen>0&&(f.hist||[]).length>=f.seen)f.first=old[0]}
+  if(!o.first||typeof o.first!=='object'){const ok=s.history.length>=(+s.rounds||0);s.first={ok,round:ok?s.history[0]||null:null,quest:ok?s.history.find(h=>h.mode!=='blitz')||null:null,blitz:ok?s.history.find(h=>h.mode==='blitz')||null:null}}
+  if(!Array.isArray(o.days)){const m=new Map();for(const h of s.history){const d=dKey(h.t);if(!m.has(d))m.set(d,{d,r:0,s:0});const e=m.get(d);e.r++;e.s+=+h.dur||0}s.days=keepDays([...m.values()])}
+}
+function counts(){const st={mastered:0,learning:0,tricky:0,new:0};ALL.forEach(k=>st[status(k)]++);return st}
+function noteRound(h){
+  if(!S.first)S.first={ok:S.rounds===1};const F=S.first;
+  if(S.rounds===1)F.ok=true;if(F.ok){if(!F.round)F.round=h;const m=h.mode==='blitz'?'blitz':'quest';if(!F[m])F[m]=h}
+  if(!Array.isArray(S.days))S.days=[];const d=dKey(h.t);let e=S.days[S.days.length-1];if(!e||e.d!==d){e={d,r:0,s:0};S.days.push(e)}
+  const st=counts();e.r++;e.s+=h.dur;e.m=st.mastered;e.l=st.learning+st.tricky;e.n=st.new;e.fl=ALL.filter(isFluent).length;S.days=keepDays(S.days)}
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const dLab=t=>{const d=new Date(t);return MON[d.getMonth()]+' '+d.getDate()};
+const dayLab=d=>{const[y,m,x]=d.split('-').map(Number);return MON[m-1]+' '+x};
+const dayTime=d=>{const[y,m,x]=d.split('-').map(Number);return new Date(y,m-1,x).getTime()};
+// last 5, plus the very first when there are more than 5
+const pick5=a=>a.length>5?[{...a[0],gap:1},...a.slice(-5)]:a;
+function trendSvg(pts,o={}){
+  const W=330,H=168,top=24,bot=40,L=8,R=8,ch=H-top-bot,n=pts.length,gapW=pts.some(p=>p.gap)?16:0;
+  const bw=Math.min(42,(W-L-R-gapW)/n*.62),step=(W-L-R-gapW)/n;
+  const vals=pts.map(p=>p.v).filter(v=>v!=null),max=Math.max(o.max||0,o.line||0,...vals,0)||1;
+  const y=v=>top+ch-(v/max)*ch,f=o.fmt||(v=>String(v));
+  let g='',x0=L;
+  pts.forEach((p,i)=>{const cx=x0+step*i+step/2+(i>0&&pts[0].gap?gapW:0);
+    const col=p.col||'var(--cyan)';
+    if(p.v==null){g+=p.miss?`<path d="M${cx-7} ${top+ch-16}l14 14M${cx+7} ${top+ch-16}l-14 14" style="stroke:var(--tricky)" stroke-width="3" stroke-linecap="round"/><text x="${cx}" y="${top+ch-22}" text-anchor="middle" class="tv" style="fill:#ff9aac">miss</text>`:`<text x="${cx}" y="${top+ch-6}" text-anchor="middle" class="tv" style="fill:var(--muted)">${p.none||'none'}</text>`}
+    else{const yy=Math.min(y(p.v),top+ch-3);g+=`<rect x="${cx-bw/2}" y="${yy}" width="${bw}" height="${top+ch-yy}" rx="4" style="fill:${col}"/><text x="${cx}" y="${yy-6}" text-anchor="middle" class="tv">${esc(f(p.v))}</text>`}
+    g+=`<text x="${cx}" y="${H-bot+16}" text-anchor="middle" class="tl"${p.gap||p.first?' style="fill:var(--gold)"':''}>${esc(p.lab)}</text>`;
+    if(p.sub)g+=`<text x="${cx}" y="${H-bot+31}" text-anchor="middle" class="ts">${esc(p.sub)}</text>`});
+  if(pts[0]?.gap){const gx=L+step+gapW/2;g+=`<line x1="${gx}" x2="${gx}" y1="${top}" y2="${top+ch}" style="stroke:var(--line)" stroke-dasharray="3 3"/>`}
+  if(o.line){const ly=y(o.line);g+=`<line x1="${L}" x2="${W-R}" y1="${ly}" y2="${ly}" style="stroke:var(--gold)" stroke-dasharray="5 4" opacity=".8"/><text x="${W-R}" y="${ly-4}" text-anchor="end" class="ts" style="fill:var(--gold)">${esc(o.lineLab||'')}</text>`}
+  return`<svg class="trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.aria||'trend')}"><line x1="${L}" x2="${W-R}" y1="${top+ch}" y2="${top+ch}" style="stroke:var(--line)"/>${g}</svg>`}
+const RES={f:'fast',s:'right',w:'miss'};
+function tryPt(e,first){const hint=e[3]&1,ok=e[1]!=='w';return{lab:first?'First':e[0]?dLab(e[0]*1000):'earlier',sub:ok?(hint?'hint':RES[e[1]]):(e[3]&2?'retry':''),v:ok?e[2]/1000:null,miss:!ok,col:e[1]==='f'?'var(--good)':ok?'var(--learn)':'',first}}
+function factTrend(k){const f=S.facts[k];if(!f||!f.seen)return'';const[a,b]=k.split('-');
+  const log=f.log||[],pts=log.map(e=>tryPt(e,false)),more=f.seen>log.length;
+  if(more)pts.unshift(f.first?{...tryPt(f.first,true),gap:1}:{lab:'First',v:null,none:'not kept',gap:1});
+  else if(pts[0]&&f.first)pts[0].lab='First',pts[0].first=1;
+  const lim=S.settings.fast,rights=log.filter(e=>e[1]!=='w'),fastN=log.filter(e=>e[1]==='f').length;
+  let t=`Right on ${rights.length} of the last ${log.length} tr${log.length===1?'y':'ies'}, ${fastN} within the ${lim} s speed time.`;
+  const fr=f.first&&f.first[1]!=='w'?f.first[2]/1000:null,lr=rights.length?rights[rights.length-1][2]/1000:null;
+  if(more&&f.first)t+=` First ever try: ${f.first[1]==='w'?'a miss':fr.toFixed(1)+' s'}${f.first[0]?' on '+dLab(f.first[0]*1000):''}.`;
+  if(lr!=null)t+=` Latest right answer: ${lr.toFixed(1)} s.`;
+  if(more&&!f.first)t+=` The first try was before tries were kept, so it isn't available.`;
+  if(log.some(e=>!e[0]))t+=` "Earlier" tries were played before dates were kept.`;
+  return`<div class="tbox"><div class="small" style="font-weight:600">${a} × ${b}: last ${log.length} tr${log.length===1?'y':'ies'}${more?' and the first':''}, answer time in seconds</div>${trendSvg(pts,{fmt:v=>v.toFixed(1),line:lim,lineLab:lim+' s',aria:`${a} times ${b} answer times`})}<p class="small muted" style="margin:4px 0 0">${t}</p></div>`}
+// rounds as a list, with the first round in front when it fell out of the saved 60
+function roundList(mode){let a=S.history.filter(h=>!mode||(mode==='blitz')===(h.mode==='blitz'));const F=S.first||{},f=F[mode||'round'];
+  if(f&&(!a.length||a[0].t!==f.t))a=[f,...a];return{a,known:!!f}}
+function roundPts(mode,val,fmtSub){const{a,known}=roundList(mode);return pick5(a.map((h,i)=>({lab:i===0&&known?'First':dLab(h.t),sub:fmtSub?fmtSub(h):(h.mode==='blitz'?'blitz':'quest'),v:val(h),col:'var(--cyan)',first:i===0&&known})))}
+function dayPts(val,col){const d=(S.days||[]).filter(e=>val(e)!=null);const known=!!(S.first&&S.first.ok);return pick5(d.map((e,i)=>({lab:i===0&&known&&e===S.days[0]?'First':dayLab(e.d),sub:i===0&&known&&e===S.days[0]?dayLab(e.d):'',v:val(e),col:col||'var(--cyan)',first:i===0&&known})))}
+// fact counts: add a "Now" bar until today has its own count
+function countPts(val,cur,col){const p=dayPts(val,col),last=(S.days||[])[S.days.length-1];if(!last||last.d!==dKey(Date.now())||val(last)==null){p.push({lab:'Now',v:cur,col});if(p.length>6)p.splice(1,1)}return p}
+function streakAt(){const d=S.days||[],out=new Map();let run=0,prev=null;for(const e of d){const t=dayTime(e.d);run=prev!=null&&Math.round((t-prev)/864e5)===1?run+1:1;prev=t;out.set(e,run)}return out}
+const TR={
+  mast:()=>({title:'Facts mastered',pts:countPts(e=>e.m,counts().mastered,'var(--good)'),fmt:v=>String(v),about:'Facts mastered at the end of each day played.',daily:1}),
+  learn:()=>({title:'Facts in learning',pts:countPts(e=>e.l,(c=>c.learning+c.tricky)(counts()),'var(--learn)'),fmt:v=>String(v),about:'Facts seen but not yet mastered, at the end of each day played.',daily:1}),
+  new:()=>({title:'Facts not seen yet',pts:countPts(e=>e.n,counts().new,'#6b62a8'),fmt:v=>String(v),about:'Facts not seen yet at the end of each day played.',daily:1}),
+  rounds:()=>({title:'Rounds played',pts:dayPts(e=>e.r),fmt:v=>String(v),about:'Rounds played each day.'}),
+  acc:()=>({title:'Right on the first try',pts:roundPts(null,h=>h.n?Math.round(h.ok/h.n*100):null),fmt:v=>v+'%',max:100,about:'Each bar is one round: the share of questions answered right on the first try.'}),
+  fast:()=>({title:'Within the speed time',pts:roundPts(null,h=>h.n?Math.round(h.fast/h.n*100):null),fmt:v=>v+'%',max:100,about:`Each bar is one round: the share of questions answered right within the speed time, with no hint.`}),
+  avg:()=>({title:'Average answer time',pts:roundPts(null,h=>h.avg?h.avg/1000:null),fmt:v=>v.toFixed(1)+' s',line:S.settings.fast,lineLab:S.settings.fast+' s speed time',about:'Each bar is one round: the average time for right answers. Lower is faster.'}),
+  time:()=>({title:'Play time',pts:dayPts(e=>e.s?Math.max(1,Math.round(e.s/60)):null),fmt:v=>v+' min',about:'Minutes played each day.'}),
+  streak:()=>{const sa=streakAt();return{title:'Day streak',pts:dayPts(e=>sa.get(e),'var(--pink)'),fmt:v=>String(v),about:'How many days in a row had been played on each day.'}},
+  quest:()=>({title:'Quest scores',pts:roundPts('quest',h=>h.score,()=>''),fmt:v=>fmt(v),line:S.bestQuest||0,lineLab:'record',about:'Score in each quest round. The dashed line is the record.'}),
+  blitz:()=>({title:'Blitz scores',pts:roundPts('blitz',h=>h.ok,()=>''),fmt:v=>String(v),line:S.bestBlitz||0,lineLab:'record',about:'Right answers in each 60 second blitz. The dashed line is the record.'})};
+function trendLine(pts,f){const r=pts.filter(p=>p.v!=null);if(r.length<2)return'';const a=r[0],b=r[r.length-1];return`${a.first?'First':a.lab}: ${f(a.v)}. Latest: ${f(b.v)}.`}
+function showTrend(key){const T=TR[key]&&TR[key]();if(!T)return;sfx('tap');
+  const n=T.pts.length,body=n?trendSvg(T.pts,{fmt:T.fmt,max:T.max,line:T.line,lineLab:T.lineLab,aria:T.title+' trend'}):'<p class="small muted">Nothing to show yet. Play a round and it starts filling in.</p>';
+  const note=T.daily&&(S.days||[]).some(e=>e.m==null)?'<p class="small muted" style="margin:6px 0 0">Daily fact counts started being kept on Dec 21, 2026, so earlier days are not shown.</p>':'';
+  const lost=!(S.first&&S.first.ok)&&n?'<p class="small muted" style="margin:6px 0 0">The very first rounds were played before every round was kept, so the earliest bar is the earliest one saved.</p>':'';
+  modal(T.title,`<p class="small muted" style="margin:0 0 6px">${T.about} ${n>5?'Shows the first one, then the last 5.':''}</p>${body}<p class="small" style="margin:6px 0 0">${trendLine(T.pts,T.fmt)}</p>${note}${lost}`,[{t:'Close',c:'pink'}])}
+
 /* ---------- parents ---------- */
 let selCell=null;
 function fmtAgo(t){if(!t)return'never';const d=Date.now()-t,m=d/6e4;if(m<2)return'just now';if(m<60)return Math.round(m)+' minutes ago';if(m<1440)return Math.round(m/60)+' hours ago';return Math.round(m/1440)+' days ago'}
@@ -1055,7 +1149,7 @@ function showParents(){
   show('parents');const st={mastered:0,learning:0,tricky:0,new:0};ALL.forEach(k=>st[status(k)]++);
   $('#pHead').textContent=`${S.name||'Player'}'s progress: ${st.mastered} of 91 facts mastered`;
   const H=S.history.slice(-5),n=H.reduce((s,h)=>s+h.n,0),ok=H.reduce((s,h)=>s+h.ok,0),fast=H.reduce((s,h)=>s+h.fast,0),av=H.length?H.reduce((s,h)=>s+h.avg,0)/H.length/1000:0;
-  $('#kpis').innerHTML=[[st.mastered,'mastered'],[st.learning+st.tricky,'learning'],[st.new,'not seen yet'],[S.rounds,'rounds played'],[n?Math.round(ok/n*100)+'%':'-','right first try, last 5 rounds'],[n?Math.round(fast/n*100)+'%':'-','within speed time, last 5 rounds'],[av?av.toFixed(1)+' s':'-','average answer time'],[S.history.length?Math.round(S.history.reduce((s,h)=>s+h.dur,0)/60)+' min':'-','total play time']].map(([b,s])=>`<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join('');
+  $('#kpis').innerHTML=[[st.mastered,'mastered','mast'],[st.learning+st.tricky,'learning','learn'],[st.new,'not seen yet','new'],[S.rounds,'rounds played','rounds'],[n?Math.round(ok/n*100)+'%':'-','right first try, last 5 rounds','acc'],[n?Math.round(fast/n*100)+'%':'-','within speed time, last 5 rounds','fast'],[av?av.toFixed(1)+' s':'-','average answer time','avg'],[S.history.length?Math.round(S.history.reduce((s,h)=>s+h.dur,0)/60)+' min':'-','total play time','time']].map(([b,s,t])=>`<button class="kpi" data-trend="${t}"><b>${b}</b><span>${s}</span></button>`).join('');
   let g='<tr><th>×</th>'+[...Array(13).keys()].map(i=>`<th>${i}</th>`).join('')+'</tr>';
   for(let a=0;a<=12;a++){g+=`<tr><th>${a}</th>`;for(let b=0;b<=12;b++){const k=fk(a,b);g+=`<td><button class="cell ${status(k)} ${selCell===a+'x'+b?'sel':''}" data-a="${a}" data-b="${b}" aria-label="${a} times ${b}, ${status(k)}"></button></td>`}g+='</tr>'}
   $('#pgrid').innerHTML=g;
@@ -1071,7 +1165,8 @@ function showParents(){
 function cellInfo(a,b){const k=fk(a,b),f=S.facts[k],s=status(k);selCell=a+'x'+b;
   document.querySelectorAll('.cell.sel').forEach(c=>c.classList.remove('sel'));document.querySelector(`.cell[data-a="${a}"][data-b="${b}"]`)?.classList.add('sel');
   const lbl={mastered:'mastered',learning:'learning',tricky:'tricky lately',new:'not seen yet'}[s];
-  $('#cellInfo').textContent=!f?`${a} × ${b} = ${a*b}: not seen yet.`:`${a} × ${b} = ${a*b}: ${lbl}. Answered ${f.seen} time${f.seen===1?'':'s'}, ${f.right} right. ${f.times.length?`Average right answer ${(avg(f)/1000).toFixed(1)} s. `:''}Last seen ${fmtAgo(f.last)}. Next review ${fmtIn(f.last+INT[f.box]-Date.now())}.`}
+  $('#cellInfo').textContent=!f?`${a} × ${b} = ${a*b}: not seen yet.`:`${a} × ${b} = ${a*b}: ${lbl}. Answered ${f.seen} time${f.seen===1?'':'s'}, ${f.right} right. ${f.times.length?`Average right answer ${(avg(f)/1000).toFixed(1)} s. `:''}Last seen ${fmtAgo(f.last)}. Next review ${fmtIn(f.last+INT[f.box]-Date.now())}.`;
+  $('#cellTrend').innerHTML=factTrend(k)}
 function enc(o){return btoa(unescape(encodeURIComponent(JSON.stringify(o))))}
 function dec(s){return JSON.parse(decodeURIComponent(escape(atob(s.trim()))))}
 
@@ -1085,6 +1180,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.wnew){newWorld();return}
   if(t.dataset.wdel){delWorld(t.dataset.wdel);return}
   if(t.classList.contains('cell')){cellInfo(+t.dataset.a,+t.dataset.b);return}
+  if(t.dataset.trend){showTrend(t.dataset.trend);return}
 });
 let lastMode='quest',padTouch=-1e9;
 // The number pad answers the moment a finger lands, so quick taps like 1-1-0 all count and nothing zooms.

@@ -14,3 +14,5 @@ Block type ids are saved inside worlds, so new types only ever go at the end of 
 
 Without esbuild, `python3 dev/tools/splice_builder.py .` swaps the Starbeat part of builder.js for dev/src/builder.js (keeping the bundled three.js as is) and copies dev/src/blocks.js to blocks.js. Then run make_sw.py as usual.
 The Supernova block (id 25) is animated: blocks.js paints it with ANIM.supernova on a small canvas of its own, a few times a second, only while one is placed in the open world.
+
+`dev/trends.cjs` tests the tappable trends on the Grown-ups and Home screens in jsdom (`npm i jsdom`, then `node dev/trends.cjs`): old saves get their tries rebuilt from the saved results, new tries keep dates and the first ever try, and every stat opens its trend. Each fact keeps its first try and last 5 tries in `log`/`first`; `S.first` holds the first round, quest and blitz; `S.days` holds one line per day played.
