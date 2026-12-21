@@ -1,7 +1,7 @@
 // Starbeat blocks: looks for every block type, drawn in code, the compact world format, the island's shape and its animals.
 // World v2 (Dec 2026): 48 x 48 island, ground 8 layers deep that can be dug, a sea coast on the south and east sides.
 export const SIZE=48,HALF=24,MAXY=32,MINY=-8,YOFF=8;
-export const WATER=101,DUG=63;// WATER: sea cell (ground only). DUG: saved marker for island ground that was dug out
+export const WATER=101,DUG=63,FLOW=62;// WATER: sea cell (ground only). DUG: saved marker for island ground that was dug out. FLOW: saved marker for water that flowed into a dug-out space
 const AL='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 export const HDR='.v2.';// starts every v2 world string; '.' is not in AL, so older code skips it
 export const K=(x,y,z)=>x+','+y+','+z;
@@ -9,7 +9,7 @@ export const K=(x,y,z)=>x+','+y+','+z;
 export function upgrade(d){if(!d||d.startsWith(HDR))return d||'';let s=HDR;for(let i=0;i+3<d.length;i+=4){const a=AL.indexOf(d[i]),b=AL.indexOf(d[i+1]),c=AL.indexOf(d[i+2]),t=AL.indexOf(d[i+3]);if(a<0||b<0||c<0||t<0||a>31||c>31)continue;s+=AL[a+8]+AL[b+8]+AL[c+8]+AL[t]}return s}
 export function decode(d){const m=new Map();d=upgrade(d);for(let i=HDR.length;i+3<d.length;i+=4){const x=AL.indexOf(d[i])-HALF,y=AL.indexOf(d[i+1])-YOFF,z=AL.indexOf(d[i+2])-HALF,t=AL.indexOf(d[i+3]);if(x<-HALF||x>=HALF||z<-HALF||z>=HALF||y<MINY||y>=MAXY||t<0)continue;m.set(K(x,y,z),t)}return m}
 export function encode(m){let s=HDR;for(const[k,t]of m){const[x,y,z]=k.split(',').map(Number);s+=AL[x+HALF]+AL[y+YOFF]+AL[z+HALF]+AL[t]}return s}
-export function countBlocks(d){d=upgrade(d);let n=0;for(let i=HDR.length;i+3<d.length;i+=4)if(d[i+3]!=='_')n++;return n}
+export function countBlocks(d){d=upgrade(d);let n=0;for(let i=HDR.length;i+3<d.length;i+=4)if(d[i+3]!=='_'&&d[i+3]!=='-')n++;return n}
 
 /* ---------- island shape ---------- */
 // Distance from the shore, in blocks: positive inland. The old 32 x 32 middle is always at least 3 inland.

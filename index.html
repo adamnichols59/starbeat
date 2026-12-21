@@ -1005,7 +1005,7 @@ function showDen(){
 /* ---------- block worlds ---------- */
 let BL=null,BLP=null;
 // MODV: bump when blocks.js or builder.js change, so phones fetch the new pair instead of an old cached one
-const MODV='w5';
+const MODV='w6';
 function loadBlocks(){return BLP=BLP||import(`./blocks.js?v=${MODV}`).then(m=>BL=m).catch(e=>{BLP=null;throw e})}
 loadBlocks().catch(()=>{});
 const BLOCK_ICON='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="1" y="1" width="14" height="14" fill="#4a3326" stroke="#2fe6ff" stroke-width="1.5"/><rect x="1" y="1" width="14" height="5" fill="#2fae6a"/></svg>');
@@ -1024,7 +1024,7 @@ function checkTypes(){const out=[];BTYPES.forEach((b,i)=>{if(!b.need||S.types.in
 const THUMBS='starbeat.thumbs';
 function thumbs(){try{return JSON.parse(localStorage.getItem(THUMBS)||'{}')}catch(e){return{}}}
 function setThumb(id,url){const t=thumbs();if(url)t[id]=url;else delete t[id];try{localStorage.setItem(THUMBS,JSON.stringify(t))}catch(e){}}
-const wCount=w=>{let n=0;for(let i=w.d.startsWith(WHDR)?4:0;i+3<w.d.length;i+=4)if(w.d[i+3]!=='_')n++;return n};// '_' marks dug-out ground
+const wCount=w=>{let n=0;for(let i=w.d.startsWith(WHDR)?4:0;i+3<w.d.length;i+=4)if(w.d[i+3]!=='_'&&w.d[i+3]!=='-')n++;return n};// '_' marks dug-out ground, '-' water that flowed in
 const wAnimals=w=>Array.isArray(w.a)?w.a.length:0;
 function fmtWhen(t){if(!t)return'';const d=new Date(t);return d.toLocaleDateString(undefined,{month:'short',day:'numeric'})}
 function showIsland(){
@@ -1084,7 +1084,7 @@ $('#bHome').onclick=()=>{B&&B.recenter();sfx('tap')};
 function bViewBtn(){const isl=S.settings.view==='island';$('#bViewSw').textContent=isl?'Character view':'Island view';$('#builder').classList.toggle('isl',isl)}
 $('#bViewSw').onclick=()=>{$('#bViewSw').blur();S.settings.view=S.settings.view==='island'?'player':'island';B&&B.view(S.settings.view);bViewBtn();save();sfx('tap')};
 function bGrav(){bViewBtn();const on=!!S.settings.grav;B&&B.gravity(on);const g=$('#bGrav');g.textContent=on?'Gravity on':'Gravity off';g.setAttribute('aria-pressed',on);$('#bDn').hidden=on;$('#bUp').setAttribute('aria-label',on?'Jump':'Fly up')}
-$('#bGrav').onclick=()=>{$('#bGrav').blur();S.settings.grav=!S.settings.grav;bGrav();save();sfx('tap');bToast(S.settings.grav?'Gravity on. Walk, and tap the arrow to jump.':'Gravity off. Fly with the arrows.')};
+$('#bGrav').onclick=()=>{$('#bGrav').blur();S.settings.grav=!S.settings.grav;bGrav();save();sfx('tap');bToast(S.settings.grav?'Gravity on. Walk, tap the arrow to jump, and water flows.':'Gravity off. Fly with the arrows. Water stays still.')};
 {const st=$('#bStick'),kn=$('#bKnob');let pid=null;
  const mv=e=>{const r=st.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,R=r.width*.38;let dx=e.clientX-cx,dy=e.clientY-cy;const d=Math.hypot(dx,dy);if(d>R){dx*=R/d;dy*=R/d}kn.style.transform=`translate(${dx}px,${dy}px)`;B&&B.stick(dx/R,-dy/R)};
  const end=e=>{if(e.pointerId!==pid)return;pid=null;kn.style.transform='';B&&B.stick(0,0)};

@@ -3,7 +3,7 @@
 import {WebGLRenderer,Scene,PerspectiveCamera,BufferGeometry,BufferAttribute,Mesh,MeshBasicMaterial,CanvasTexture,NearestFilter,SRGBColorSpace,Raycaster,Vector2,Vector3,Box3,LineSegments,EdgesGeometry,BoxGeometry,LineBasicMaterial,DoubleSide} from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 
-import {HALF,SIZE,MAXY,MINY,WATER,DUG,K,decode,encode,LOOKS,lookOf,groundAt,colKind,getAtlas,TS,ANIM,ANIMALS,FARM,animalParts,avatarParts,createHerd} from './blocks.js';
+import {HALF,SIZE,MAXY,MINY,WATER,DUG,FLOW,K,decode,encode,LOOKS,lookOf,groundAt,colKind,getAtlas,TS,ANIM,ANIMALS,FARM,animalParts,avatarParts,createHerd} from './blocks.js';
 const inB=(x,y,z)=>x>=-HALF&&x<HALF&&z>=-HALF&&z<HALF&&y>MINY&&y<MAXY;
 const NL=SIZE*SIZE,gi=(x,y,z)=>(x+HALF)+(z+HALF)*SIZE+(y-MINY)*NL;
 
@@ -23,7 +23,7 @@ const FACES=[ // normal, 4 corners (ccw from outside), shade, tile slot (0 top,1
 export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity=false,view='player',now=()=>Date.now(),onPlace,onRemove,onChange,onNotice,onAnimals=()=>{},onEscape=()=>{},sfx}){
  const map=decode(blocks),U=new Int16Array(NL*-MINY).fill(-2);
  for(const[k,t]of map){const[x,y,z]=k.split(',').map(Number);if(y>=0)continue;
-  if(t===DUG&&(colKind(x,z)>=2||!(GROUND[gi(x,y,z)]>=0&&GROUND[gi(x,y,z)]!==WATER))){map.delete(k);continue}// a dig where the coast is now sea
+  if((t===DUG||t===FLOW)&&(colKind(x,z)>=2||!(GROUND[gi(x,y,z)]>=0&&GROUND[gi(x,y,z)]!==WATER))){map.delete(k);continue}// a dig where the coast is now sea
   U[gi(x,y,z)]=t}
  let need=true,raf=0,alive=true;
  const renderer=new WebGLRenderer({antialias:false,alpha:true,preserveDrawingBuffer:true,powerPreference:'low-power'});
@@ -46,7 +46,7 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
   const mesh=new Mesh(new BufferGeometry(),new MeshBasicMaterial({map:t,vertexColors:true}));scene.add(mesh);
   anims[L.anim]={ctx,tex:t,mesh,D:null}}
  let animOn=false,animT=0;
- const cell=(x,y,z)=>{if(y<0){if(y<MINY||x<-HALF||x>=HALF||z<-HALF||z>=HALF)return -1;const i=gi(x,y,z),u=U[i];return u===-2?GROUND[i]:u===DUG?-1:u}const t=map.get(K(x,y,z));return t===undefined?-1:t};
+ const cell=(x,y,z)=>{if(y<0){if(y<MINY||x<-HALF||x>=HALF||z<-HALF||z>=HALF)return -1;const i=gi(x,y,z),u=U[i];return u===-2?GROUND[i]:u===DUG?-1:u===FLOW?WATER:u}const t=map.get(K(x,y,z));return t===undefined?-1:t};
  const natural=(x,y,z)=>{if(y<0&&y>=MINY&&x>=-HALF&&x<HALF&&z>=-HALF&&z<HALF){const i=gi(x,y,z);return U[i]===-2&&GROUND[i]>=0&&GROUND[i]!==WATER}return false};
  let glows=[];
  function build(){
@@ -61,9 +61,9 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
     f.v.forEach((v,j)=>{D.p.push(x+v[0],y+v[1]-(v[1]&&low),z+v[2]);D.u.push(...uv[j]);D.c.push(s,s,s)});
     D.i.push(base,base+1,base+2,base,base+2,base+3)}};
   for(let y=MINY;y<0;y++)for(let x=-HALF;x<HALF;x++)for(let z=-HALF;z<HALF;z++){const t=cell(x,y,z);if(t>=0)emit(x,y,z,t)}
-  glows=[];for(const[k,t]of map){if(t===DUG)continue;const[x,y,z]=k.split(',').map(Number);if(LOOKS[t]&&LOOKS[t].glow)glows.push([x,y,z]);if(y>=0)emit(x,y,z,t)}
+  glows=[];for(const[k,t]of map){if(t===DUG||t===FLOW)continue;const[x,y,z]=k.split(',').map(Number);if(LOOKS[t]&&LOOKS[t].glow)glows.push([x,y,z]);if(y>=0)emit(x,y,z,t)}
   const put=(mesh,D)=>{const g=new BufferGeometry();g.setAttribute('position',new BufferAttribute(new Float32Array(D.p),3));g.setAttribute('uv',new BufferAttribute(new Float32Array(D.u),2));g.setAttribute('color',new BufferAttribute(new Float32Array(D.c),3));g.setIndex(D.p.length/3>65535?new BufferAttribute(new Uint32Array(D.i),1):new BufferAttribute(new Uint16Array(D.i),1));g.computeBoundingSphere();mesh.geometry.dispose();mesh.geometry=g};
-  put(solid,A);put(see,B);herd&&herd.changed();animOn=false;for(const n in anims){put(anims[n].mesh,anims[n].D);if(anims[n].D.i.length)animOn=true;anims[n].D=null}need=true;
+  put(solid,A);put(see,B);herd&&herd.changed();flowQuiet=0;animOn=false;for(const n in anims){put(anims[n].mesh,anims[n].D);if(anims[n].D.i.length)animOn=true;anims[n].D=null}need=true;
  }
  // outline that marks the block just touched
  const mark=new LineSegments(new EdgesGeometry(new BoxGeometry(1.02,1.02,1.02)),new LineBasicMaterial({color:0xffffff,transparent:true,opacity:.9}));mark.visible=false;scene.add(mark);
@@ -76,7 +76,7 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
  // player view: the camera sits behind the player, looking a little down. island view: the whole island, free to turn, zoom and slide.
  let mode=view==='island'?'island':'player';
  const home=()=>{const f=camera.aspect<1?1.25:1;
-  if(mode==='island'){let top=0;for(const[k,t]of map){if(t===DUG)continue;const y=+k.split(',')[1];if(y>top)top=y}const g=camera.aspect<1?Math.pow(1/camera.aspect,.75):1,ty=Math.min(8,Math.max(0,top/2));controls.target.set(0,ty,0);camera.position.set(27*g,ty+24*g,32*g)}
+  if(mode==='island'){let top=0;for(const[k,t]of map){if(t===DUG||t===FLOW)continue;const y=+k.split(',')[1];if(y>top)top=y}const g=camera.aspect<1?Math.pow(1/camera.aspect,.75):1,ty=Math.min(8,Math.max(0,top/2));controls.target.set(0,ty,0);camera.position.set(27*g,ty+24*g,32*g)}
   else{controls.target.set(pl.x,pl.y+1.1,pl.z);camera.position.set(pl.x-Math.sin(pl.h)*7*f,pl.y+4.2*f,pl.z-Math.cos(pl.h)*7*f)}
   controls.update();need=true};
  function setMode(m){mode=m==='island'?'island':'player';const isl=mode==='island';
@@ -103,7 +103,7 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
   return null;
  }
  let tool='place',type=0,dugTold=false;const undo=[];
- const count=()=>{let n=0;for(const t of map.values())if(t!==DUG)n++;return n};
+ const count=()=>{let n=0;for(const t of map.values())if(t!==DUG&&t!==FLOW)n++;return n};
  function save(){onChange(encode(map),count())}
  function place(x,y,z,t,fromUndo){
   if(!inB(x,y,z)){onNotice(y>=MAXY?'That is as high as you can build.':y<=MINY?'That is the bottom of the island.':'That spot is past the edge of the island.');return false}
@@ -113,7 +113,7 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
   if(!onPlace()){onNotice('Out of blocks. Play a round to earn more.');return false}
   map.set(K(x,y,z),t);if(y<0)U[gi(x,y,z)]=t;if(!fromUndo)undo.push({a:'add',x,y,z,t});sfx('place');build();flash(x,y,z);save();return true}
  function remove(x,y,z,fromUndo){
-  const t=map.get(K(x,y,z));if(t===undefined||t===DUG)return false;
+  const t=map.get(K(x,y,z));if(t===undefined||t===DUG||t===FLOW)return false;
   if(natural0(x,y,z)){map.set(K(x,y,z),DUG);U[gi(x,y,z)]=DUG}else{map.delete(K(x,y,z));if(y<0)U[gi(x,y,z)]=-2}
   if(!fromUndo)undo.push({a:'del',x,y,z,t});onRemove(t);sfx('remove');build();flash(x,y,z);save();return true}
  // was this spot island ground before anything was dug or placed? (sea does not count)
@@ -191,7 +191,7 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
    const dd=Math.hypot(cx-sx,cy-sy);if(dd<rad&&dd<bd){bd=dd;best=a}}
   return best}
  let lastT=performance.now(),clock=0;
- function animate(){const now=performance.now(),dt=Math.min(.1,(now-lastT)/1000);lastT=now;clock+=dt;herd.update(dt);playerUpdate(dt);
+ function animate(){const now=performance.now(),dt=Math.min(.1,(now-lastT)/1000);lastT=now;clock+=dt;herd.update(dt);playerUpdate(dt);flowUpdate(dt);
   const live=new Set();
   for(const a of herd.list){live.add(a.id);const o=meshFor(a),p=herd.pose(a);
    o.root.position.set(p.x,p.y+(p.moving?Math.abs(Math.sin(a.phase))*.045:0),p.z);
@@ -261,6 +261,17 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
   const t=controls.target,dx=pl.x-t.x,dy=pl.y+1.1-t.y,dz=pl.z-t.z;if(dx||dy||dz){camera.position.x+=dx;camera.position.y+=dy;camera.position.z+=dz;t.set(pl.x,pl.y+1.1,pl.z)}
   need=true}
  function onFloor(){return pl.ground||hits(pl.x,pl.y-.05,pl.z)}
+ /* ---------- flowing water (gravity on) ---------- */
+ // Water spreads from the sea, or from water that already flowed, into dug-out spaces next to it: down first, then sideways, never up.
+ // It only fills dug-out island ground, so it stays below sea level and never pours off the island. It stays put when gravity is off.
+ let flowT=0,flowQuiet=0;
+ function flowStep(){const cand=[];
+  for(const[k,t]of map){if(t!==DUG)continue;const[x,y,z]=k.split(',').map(Number);
+   if(cell(x,y+1,z)===WATER||cell(x+1,y,z)===WATER||cell(x-1,y,z)===WATER||cell(x,y,z+1)===WATER||cell(x,y,z-1)===WATER)cand.push([x,y,z])}
+  if(!cand.length)return false;cand.sort((a,b)=>a[1]-b[1]);
+  for(const[x,y,z]of cand.slice(0,6)){map.set(K(x,y,z),FLOW);U[gi(x,y,z)]=FLOW;if(Math.random()<.4)fx('splash',x+.5,y+1,z+.5)}
+  build();save();return true}
+ function flowUpdate(dt){if(!pl.grav)return;if((flowT-=dt)>0)return;flowT=.25;if(flowQuiet>0){flowQuiet--;return}if(!flowStep())flowQuiet=4}
 
  const ro=new ResizeObserver(size);ro.observe(el);size();setMode(mode);
  function loop(){if(!alive)return;raf=requestAnimationFrame(loop);if(document.hidden){lastT=performance.now();return}controls.update();animate();
@@ -271,7 +282,7 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
  return{
   setTool(t){tool=t},setType(t){type=t},count,
   // player controls: stick x right, y forward (-1..1); lift 1 up or jump, -1 down; gravity on walks, off flies
-  stick(x,y){stick.x=x;stick.y=y},lift(v){lift=v},jump(){jumpQ=true},view(m){if(m===undefined)return mode;setMode(m);return mode},gravity(on){if(on===undefined)return pl.grav;pl.grav=!!on;pl.vy=0;return pl.grav},_pl:pl,animals:()=>herd.save(),pens:()=>herd.pens(),feed(n){const r=herd.feed(n);if(r.fed){sfx('pet',0);onAnimals(herd.save())}need=true;return r},
+  stick(x,y){stick.x=x;stick.y=y},lift(v){lift=v},jump(){jumpQ=true},view(m){if(m===undefined)return mode;setMode(m);return mode},gravity(on){if(on===undefined)return pl.grav;pl.grav=!!on;pl.vy=0;flowT=0;flowQuiet=0;return pl.grav},_pl:pl,animals:()=>herd.save(),pens:()=>herd.pens(),feed(n){const r=herd.feed(n);if(r.fed){sfx('pet',0);onAnimals(herd.save())}need=true;return r},
   undo(){const u=undo.pop();if(!u)return false;if(u.a==='dig')undig(u.x,u.y,u.z);else if(u.a==='add')remove(u.x,u.y,u.z,true);else if(!place(u.x,u.y,u.z,u.t,true))undo.push(u);return true},
   canUndo:()=>undo.length>0,
   recenter:home,

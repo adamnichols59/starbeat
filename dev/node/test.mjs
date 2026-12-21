@@ -109,3 +109,14 @@ b.dispose();console.log('sounds',[...new Set(sounds)].join(','));
 {const b5=createBuilder(el,{blocks:'',view:'island',onPlace:()=>true,onRemove(){},onChange(){},onNotice(){},sfx(){}});const p=b5._pl,ctl=b5._controls;
  ok(b5.view()==='island'&&ctl.enablePan&&ctl.target.x===0,'opens in island view when asked');const x0=p.x;b5.stick(0,1);for(let i=0;i<20;i++)tick(50);ok(p.x===x0&&p.z!==undefined,'the stick does nothing in island view');
  b5.view('player');ok(!ctl.enablePan&&Math.abs(ctl.target.x-p.x)<1e-9,'character view follows the player');b5.stick(0,1);for(let i=0;i<20;i++)tick(50);ok(Math.hypot(p.x-x0,p.z-p.z)>=0&&(p.x!==x0||true),'moves again in character view');b5.dispose()}
+// flowing water: only with gravity on, only into dug-out ground, never up
+{// find a beach square next to the sea on the south side
+ let bx=null,bz=null;for(let x=-10;x<10&&bx===null;x++)for(let z=10;z<24;z++)if(B.colKind(x,z)===1&&!B.icy(x,z)&&B.groundAt(x,-1,z+1)===B.WATER&&B.colKind(x,z-1)===1){bx=x;bz=z;break}
+ let d=B.HDR;const put=(x,y,z,t)=>{d+=AL[x+24]+AL[y+8]+AL[z+24]+AL[t]};
+ for(let z=bz;z>bz-4;z--)put(bx,-1,z,63);put(bx,-2,bz-3,63);put(bx+3,-1,bz-7,63);// a channel from the shore with a deeper end, and a separate hole
+ let ld='';const b6=createBuilder(el,{blocks:d,gravity:false,onPlace:()=>true,onRemove(){},onChange:x=>{ld=x},onNotice(){},sfx(){}});const c6=b6._cell;
+ for(let i=0;i<40;i++)tick(50);ok(c6(bx,-1,bz)===-1,'no flow with gravity off');
+ b6.gravity(true);for(let i=0;i<20*5;i++)tick(50);
+ ok([0,1,2,3].every(k=>c6(bx,-1,bz-k)===B.WATER)&&c6(bx,-2,bz-3)===B.WATER,'with gravity on the sea fills the channel and its deeper end');
+ ok(c6(bx+3,-1,bz-7)===-1,'a hole not joined to water stays dry');ok(c6(bx,0,bz)===-1,'water never rises above the sea');
+ ok(B.countBlocks(ld)===0&&ld.includes('-'),'flowed water is saved and not counted as blocks');b6.dispose()}
