@@ -343,11 +343,19 @@ export function avatarParts(){
  for(let i=0;i<6;i++){const x=-.17+i*.068;strand(body,x,-.13-Math.abs(x)*.15,.96,.5,.08,.055,i*1.3)}// down the back
  for(const s of[-1,1]){strand(body,s*.2,.0,.98,.56,.06,.045,s*2+1,.025);strand(body,s*.16,.07,.96,.6,.05,.04,s*3,.02)}// over the shoulders
  const hp=[0,.86,0];ell(head,0,1.08,0,.22,.21,.2,S);
- // hair over the top and back of the head, open at the face, parted to one side, with a swept fringe
- ell(head,0,1.14,-.05,.245,.2,.22,HC[0]);ell(head,0,1.04,-.09,.24,.2,.17,HC[1]);
- for(const s of[-1,1])ell(head,s*.2,1.02,.02,.06,.15,.09,HC[1]);
- ell(head,.05,1.23,.12,.15,.06,.09,HC[0]);ell(head,-.1,1.21,.15,.08,.04,.05,HC[1]);ell(head,.16,1.17,.14,.06,.05,.05,HC[1]);
- eyes(head,.075,1.07,.19,.035,.042);blush(head,.125,1.0,.17);ell(head,0,.985,.19,.055,.026,.012,'#b5534a');ell(head,0,.995,.198,.042,.01,.008,'#ffffff');
+ // hair over the top and back of the head, parted in the middle, framing the face on both sides
+ ell(head,0,1.15,-.05,.245,.19,.22,HC[0]);ell(head,0,1.04,-.09,.24,.2,.17,HC[1]);
+ for(const s of[-1,1]){ell(head,s*.105,1.215,.115,.13,.07,.1,HC[0]);ell(head,s*.19,1.12,.09,.07,.13,.08,HC[0]);ell(head,s*.205,.99,.06,.06,.13,.08,HC[1])}
+ // face, drawn on the front of the head: z of the head's surface at x,y
+ const fz=(x,y)=>.2*Math.sqrt(Math.max(0,1-(x/.22)**2-((y-1.08)/.21)**2));
+ for(const s of[-1,1]){const x=s*.07,y=1.075,z=fz(x,y);
+  ell(head,x,y,z,.032,.034,.012,'#ffffff');ell(head,x,y-.003,z+.006,.026,.029,.01,'#6b4426');ell(head,x,y-.004,z+.011,.015,.018,.008,'#1f120b');
+  ell(head,x-s*.01,y+.012,z+.016,.008,.008,.005,'#ffffff');// eye shine
+  ell(head,x,y+.052,fz(x,y+.052)+.004,.035,.008,.008,'#8a5a36');// brows
+  ell(head,s*.125,.995,fz(s*.125,.995)+.002,.035,.02,.01,'#f29a9a')}// rosy cheeks
+ ell(head,0,1.025,fz(0,1.025)+.008,.02,.016,.016,'#e8ae8a');// nose
+ // her big smile: a wide mouth, a row of top teeth, and skin above to curve it into a grin
+ for(let x=-.05;x<=.0501;x+=.0071){const h=.02*(1-(x/.058)**2)+.004,z=fz(x,.99);ell(head,x,.998-h,z+.002,.012,h,.01,'#a2403f')}{const z=fz(0,.99);ell(head,0,.99,z+.007,.045,.0095,.008,'#ffffff')}
  for(const s of[-1,1]){const G=NG();ell(G,s*.09,.23,0,.08,.2,.085,P);ell(G,s*.09,.045,.04,.085,.05,.11,'#7d8084');ell(G,s*.09,.015,.04,.088,.018,.112,'#e8e8ea');legs.push({G,pivot:[s*.09,.42,0]})}
  for(const s of[-1,1]){const G=NG();ell(G,s*.23,.74,0,.07,.07,.07,T);ell(G,s*.25,.6,0,.055,.14,.055,S);ell(G,s*.26,.46,0,.05,.05,.05,S);legs.push({G,pivot:[s*.21,.8,0]})}
  const rel=(G,p)=>{for(let i=0;i<G.p.length;i+=3){G.p[i]-=p[0];G.p[i+1]-=p[1];G.p[i+2]-=p[2]}return G};
