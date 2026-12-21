@@ -1,22 +1,30 @@
 // Starbeat blocks: looks for every block type, drawn in code, the compact world format, the island's shape and its animals.
-// World v2 (Dec 2026): 48 x 48 island, ground 8 layers deep that can be dug, a sea coast on the south and east sides.
-export const SIZE=48,HALF=24,MAXY=32,MINY=-8,YOFF=8;
+// World v3 (Dec 21 2026): 68 x 68 island (twice the area of v2), ground 8 layers deep that can be dug,
+// a warm coast on the south and east, an icy coast on the north. Coordinates are centered, so older worlds keep their spots.
+export const SIZE=68,HALF=34,MAXY=32,MINY=-8,YOFF=8;
 export const WATER=101,DUG=63,FLOW=62;// WATER: sea cell (ground only). DUG: saved marker for island ground that was dug out. FLOW: saved marker for water that flowed into a dug-out space
 const AL='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-export const HDR='.v2.';// starts every v2 world string; '.' is not in AL, so older code skips it
+// v3 strings: '.v3.', then 6 letters per entry (x as 2, y, z as 2, type), padded with '.' to a multiple of 4 so older code keeps the world
+export const HDR='.v3.';
 export const K=(x,y,z)=>x+','+y+','+z;
-// v1 worlds (32 x 32, nothing below ground) sit in the middle of the v2 island: every coordinate letter moves up 8
-export function upgrade(d){if(!d||d.startsWith(HDR))return d||'';let s=HDR;for(let i=0;i+3<d.length;i+=4){const a=AL.indexOf(d[i]),b=AL.indexOf(d[i+1]),c=AL.indexOf(d[i+2]),t=AL.indexOf(d[i+3]);if(a<0||b<0||c<0||t<0||a>31||c>31)continue;s+=AL[a+8]+AL[b+8]+AL[c+8]+AL[t]}return s}
-export function decode(d){const m=new Map();d=upgrade(d);for(let i=HDR.length;i+3<d.length;i+=4){const x=AL.indexOf(d[i])-HALF,y=AL.indexOf(d[i+1])-YOFF,z=AL.indexOf(d[i+2])-HALF,t=AL.indexOf(d[i+3]);if(x<-HALF||x>=HALF||z<-HALF||z>=HALF||y<MINY||y>=MAXY||t<0)continue;m.set(K(x,y,z),t)}return m}
-export function encode(m){let s=HDR;for(const[k,t]of m){const[x,y,z]=k.split(',').map(Number);s+=AL[x+HALF]+AL[y+YOFF]+AL[z+HALF]+AL[t]}return s}
-export function countBlocks(d){d=upgrade(d);let n=0;for(let i=HDR.length;i+3<d.length;i+=4)if(d[i+3]!=='_'&&d[i+3]!=='-')n++;return n}
+const g3=(x,y,z,t)=>{const a=x+HALF,c=z+HALF;return AL[a>>6]+AL[a&63]+AL[y+YOFF]+AL[c>>6]+AL[c&63]+AL[t]};
+const pad=s=>s+'.'.repeat((4-s.length%4)%4);
+// v1 worlds (32 x 32, offset 16, nothing below ground) and v2 worlds (48 x 48, offset 24, y offset 8): 4 letters per entry
+function old4(d,off,yoff,out){for(let i=d.startsWith('.v2.')?4:0;i+3<d.length;i+=4){const a=AL.indexOf(d[i]),b=AL.indexOf(d[i+1]),c=AL.indexOf(d[i+2]),t=AL.indexOf(d[i+3]);if(a<0||b<0||c<0||t<0)continue;out.push([a-off,b-yoff,c-off,t])}}
+export function upgrade(d){if(!d)return'';if(d.startsWith(HDR))return d;const E=[];if(d.startsWith('.v2.'))old4(d,24,8,E);else old4(d,16,0,E);
+ let s=HDR;for(const[x,y,z,t]of E){if(x<-HALF||x>=HALF||z<-HALF||z>=HALF||y<MINY||y>=MAXY)continue;s+=g3(x,y,z,t)}return pad(s)}
+function each(d,f){d=upgrade(d);for(let i=HDR.length;i+5<d.length;i+=6){if(d[i]==='.')break;const x=AL.indexOf(d[i])*64+AL.indexOf(d[i+1])-HALF,y=AL.indexOf(d[i+2])-YOFF,z=AL.indexOf(d[i+3])*64+AL.indexOf(d[i+4])-HALF,t=AL.indexOf(d[i+5]);
+ if(x<-HALF||x>=HALF||z<-HALF||z>=HALF||y<MINY||y>=MAXY||t<0)continue;f(x,y,z,t)}}
+export function decode(d){const m=new Map();each(d,(x,y,z,t)=>m.set(K(x,y,z),t));return m}
+export function encode(m){let s=HDR;for(const[k,t]of m){const[x,y,z]=k.split(',').map(Number);s+=g3(x,y,z,t)}return pad(s)}
+export function countBlocks(d){let n=0;each(d,(x,y,z,t)=>{if(t!==DUG&&t!==FLOW)n++});return n}
 
 /* ---------- island shape ---------- */
-// Distance from the shore, in blocks: positive inland. The old 32 x 32 middle is always at least 3 inland.
+// Distance from the shore, in blocks: positive inland. Everything inside the old 48 x 48 island is at least 3 inland.
 // Warm coast on the south and east, icy coast along the north (Dec 21 2026).
-const north=(x,z)=>z+20.3+.5*Math.sin(x*.31+3)+.3*Math.sin(x*.13);
+const north=(x,z)=>z+HALF-3.7+.5*Math.sin(x*.31+3)+.3*Math.sin(x*.13);
 export function shore(x,z){
- const a=20.1+.9*Math.sin(x*.45)+.6*Math.sin(x*.17+2)-z,b=20.1+.8*Math.sin(z*.39+1)+.6*Math.sin(z*.21+4)-x,R=4;
+ const a=HALF-3.9+.9*Math.sin(x*.45)+.6*Math.sin(x*.17+2)-z,b=HALF-3.9+.8*Math.sin(z*.39+1)+.6*Math.sin(z*.21+4)-x,R=4;
  return Math.min(a<R&&b<R?R-Math.hypot(R-a,R-b):Math.min(a,b),north(x,z))}
 // on the icy north coast?
 export const icy=(x,z)=>{const n=north(x+.5,z+.5);return n<6&&n<=shore(x+.5,z+.5)+.001};
@@ -226,7 +234,7 @@ export function createHerd({cell,natural,glow=()=>[],saved=[],now=()=>Date.now()
  function spawnPenguin(){for(let tries=0;tries<80;tries++){const x=Math.floor(rand()*SIZE)-HALF,z=-HALF+Math.floor(rand()*8);if(!icy(x,z))continue;
   const y=floorAt(x,z,2,4);if(y===null||busy(x,y,z))continue;return add(4,x,y,z)}return null}
  // sea animals swim on a flat grid of sea columns: turtles along the warm south coast, whales in its deeper water
- function okCol(x,z,k){if(!inXZ(x,z)||icy(x,z)||cell(x,-1,z)!==WATER||cell(x,0,z)!==-1)return false;return k===5?z>=10:(z>=10||x>=10)&&cell(x,-2,z)===WATER}
+ function okCol(x,z,k){if(!inXZ(x,z)||icy(x,z)||cell(x,-1,z)!==WATER||cell(x,0,z)!==-1)return false;return k===5?z>=HALF-14:(z>=HALF-14||x>=HALF-14)&&cell(x,-2,z)===WATER}
  function swimCols(k){if(!swimOk)swimOk={};if(!swimOk[k]){const L=[];for(let x=-HALF;x<HALF;x++)for(let z=-HALF;z<HALF;z++)if(okCol(x,z,k))L.push([x,z]);swimOk[k]=L}return swimOk[k]}
  function spawnSwimmer(k){const L=swimCols(k);if(L.length<6)return null;const[x,z]=L[Math.floor(rand()*L.length)];const a=add(k,x,-1,z);a.sw=true;a.px=x+.5;a.pz=z+.5;a.sc=1;a.dive=8+rand()*10;a.rise=0;return a}
  function swimPath(a,tx,tz){const k=a.k,sx=Math.floor(a.px),sz=Math.floor(a.pz),key=(x,z)=>x+','+z,prev=new Map([[key(sx,sz),null]]),q=[[sx,sz]];

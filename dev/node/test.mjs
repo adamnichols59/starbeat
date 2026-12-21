@@ -15,8 +15,8 @@ let b=mk(v1);
 ok(b.count()===2,'v1 world opens with its 2 blocks');
 const c=b._cell;ok(c(-16,0,15)===3&&c(0,3,0)===25,'v1 blocks keep their spots in the bigger island');
 ok(c(0,-1,0)===100&&c(0,-4,0)===1&&c(0,-8,0)===2,'ground is meadow, dirt then stone, 8 deep');
-ok(c(-24,-1,0)===100&&c(-24,-8,0)===-1&&c(0,-1,-24)!==100,'island reaches x,z -24 and narrows underneath');
-ok(c(23,-1,23)===B.WATER,'sea in the far corner');
+ok(c(-34,-1,0)===100&&c(-34,-8,0)===-1&&c(0,-1,-34)!==100,'island reaches x,z -34 and narrows underneath');
+ok(c(33,-1,33)===B.WATER&&c(23,-1,23)===100,'sea in the far corner, land where the old coast was');
 // tap at the middle: place on top of meadow
 aimFrom=[5.5,20,5.5];aimTo=[5.5,-0.5,5.5];b._tap(10,10);
 ok(c(5,0,5)===0&&bank===9,'place on the meadow costs a block');
@@ -31,7 +31,7 @@ ok(b.undo()&&c(5,-7,5)===4,'undo puts the block back');ok(b.undo()&&c(5,-7,5)===
 // save round trip
 const d=lastD;ok(d.startsWith(B.HDR),'saved in v2 format');const m=B.decode(d);ok([...m.values()].filter(t=>t===B.DUG).length===5&&B.countBlocks(d)===2,'5 digs and 2 blocks in the save');
 // water: aim at the sea, ray passes water to sea floor
-const sx=21,sz=22,bed=[...Array(8)].map((_,i)=>-1-i).find(y=>c(sx,y,sz)!==B.WATER);
+const sx=31,sz=32,bed=[...Array(8)].map((_,i)=>-1-i).find(y=>c(sx,y,sz)!==B.WATER);
 aimFrom=[sx+.5,20,sz+.5];aimTo=[sx+.5,-6,sz+.5];b.setTool('place');b.setType(3);b._tap(10,10);
 ok(c(sx,bed+1,sz)===3,'tapping the sea builds on the sea floor at y='+(bed+1));
 b.setTool('remove');b._tap(10,10);ok(c(sx,bed+1,sz)===B.WATER,'removing it brings the water back');
@@ -70,7 +70,8 @@ b.dispose();console.log('sounds',[...new Set(sounds)].join(','));
 // babies, feed and escapes, with a clock we control
 {const H=36e5;let T=1e12;const now=()=>T;notes.length=0;let esc=0;
  // a ring pen 9 x 9 around the middle with two sheep and one cow inside
- let d=B.HDR;const put=(x,y,z,t)=>{d+=AL[x+24]+AL[y+8]+AL[z+24]+AL[t]};for(let x=-5;x<=5;x++)for(let z=-5;z<=5;z++)if(Math.max(Math.abs(x),Math.abs(z))===5)put(x,0,z,3);
+ let d='.v2.';// written in the v2 format, so these also check the upgrade to v3
+const put=(x,y,z,t)=>{d+=AL[x+24]+AL[y+8]+AL[z+24]+AL[t]};for(let x=-5;x<=5;x++)for(let z=-5;z<=5;z++)if(Math.max(Math.abs(x),Math.abs(z))===5)put(x,0,z,3);
  const pen=[[0,0,0,0,0,T-2*H],[0,1,0,1,0,T-2*H],[2,-2,0,2,0,T-2*H]];
  const mk2=(dd,an,since,le=0)=>createBuilder(el,{blocks:dd,animals:an,since,lastEscape:le,now,onPlace:()=>true,onRemove(){},onChange:x=>{lastD=x},onNotice:t=>notes.push(t),onAnimals:a=>saves.push(a),onEscape:()=>esc++,sfx(){}});
  let b3=mk2(d,pen,T-12*H);for(let i=0;i<10;i++)tick(50);let h3=b3._herd;
@@ -93,7 +94,8 @@ b.dispose();console.log('sounds',[...new Set(sounds)].join(','));
  for(let r=0;r<12;r++){const s4=b3.animals();b3.dispose();for(const x of s4)x[5]=T;T+=40*H;b3=mk2(d,s4,T-40*H,T);h3=b3._herd;for(let i=0;i<10;i++)tick(50);if(process.env.DBG)console.log('open',r,h3.list.filter(a=>a.pen).length,h3._regions().map(R=>R.members.length+'/'+R.cap+' n'+R.nodes.length).join(' '))}
  const cap=h3._regions()[0].cap,n=h3.list.filter(a=>a.pen).length;ok(n<=cap&&n>=cap-2,'pen fills up to its room and stops: '+n+' of '+cap);b3.dispose()}
 // the player: flies, falls with gravity, steps up one block, walls stop her
-{let d=B.HDR;const put=(x,y,z,t)=>{d+=AL[x+24]+AL[y+8]+AL[z+24]+AL[t]};for(let x=3;x<12;x++)for(let z=8;z<13;z++)put(x,0,z,3);for(let y=0;y<2;y++)for(let z=8;z<13;z++)put(-3,y,z,3);
+{let d='.v2.';// written in the v2 format, so these also check the upgrade to v3
+const put=(x,y,z,t)=>{d+=AL[x+24]+AL[y+8]+AL[z+24]+AL[t]};for(let x=3;x<12;x++)for(let z=8;z<13;z++)put(x,0,z,3);for(let y=0;y<2;y++)for(let z=8;z<13;z++)put(-3,y,z,3);
  const b4=createBuilder(el,{blocks:d,onPlace:()=>true,onRemove(){},onChange(){},onNotice:t=>notes.push(t),sfx(){}});const p=b4._pl;
  p.x=.5;p.z=10.5;p.y=0;const run=(s)=>{for(let i=0;i<s*20;i++)tick(50)};
  ok(!b4.gravity(),'flying to start');b4.lift(1);run(1);ok(p.y>3,'flies up: y='+p.y.toFixed(2));b4.lift(0);run(1);const y1=p.y;run(1);ok(Math.abs(p.y-y1)<.05,'hovers when not pressing');
@@ -111,8 +113,9 @@ b.dispose();console.log('sounds',[...new Set(sounds)].join(','));
  b5.view('player');ok(!ctl.enablePan&&Math.abs(ctl.target.x-p.x)<1e-9,'character view follows the player');b5.stick(0,1);for(let i=0;i<20;i++)tick(50);ok(Math.hypot(p.x-x0,p.z-p.z)>=0&&(p.x!==x0||true),'moves again in character view');b5.dispose()}
 // flowing water: only with gravity on, only into dug-out ground, never up
 {// find a beach square next to the sea on the south side
- let bx=null,bz=null;for(let x=-10;x<10&&bx===null;x++)for(let z=10;z<24;z++)if(B.colKind(x,z)===1&&!B.icy(x,z)&&B.groundAt(x,-1,z+1)===B.WATER&&B.colKind(x,z-1)===1){bx=x;bz=z;break}
- let d=B.HDR;const put=(x,y,z,t)=>{d+=AL[x+24]+AL[y+8]+AL[z+24]+AL[t]};
+ let bx=null,bz=null;for(let x=-10;x<10&&bx===null;x++)for(let z=20;z<B.HALF;z++)if(B.colKind(x,z)===1&&!B.icy(x,z)&&B.groundAt(x,-1,z+1)===B.WATER&&B.colKind(x,z-1)===1){bx=x;bz=z;break}
+ let d='.v2.';// written in the v2 format, so these also check the upgrade to v3
+const put=(x,y,z,t)=>{d+=AL[x+24]+AL[y+8]+AL[z+24]+AL[t]};
  for(let z=bz;z>bz-4;z--)put(bx,-1,z,63);put(bx,-2,bz-3,63);put(bx+3,-1,bz-7,63);// a channel from the shore with a deeper end, and a separate hole
  let ld='';const b6=createBuilder(el,{blocks:d,gravity:false,onPlace:()=>true,onRemove(){},onChange:x=>{ld=x},onNotice(){},sfx(){}});const c6=b6._cell;
  for(let i=0;i<40;i++)tick(50);ok(c6(bx,-1,bz)===-1,'no flow with gravity off');

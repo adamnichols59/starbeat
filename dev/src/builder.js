@@ -76,11 +76,11 @@ export function createBuilder(el,{blocks,animals=[],since=0,lastEscape=0,gravity
  // player view: the camera sits behind the player, looking a little down. island view: the whole island, free to turn, zoom and slide.
  let mode=view==='island'?'island':'player';
  const home=()=>{const f=camera.aspect<1?1.25:1;
-  if(mode==='island'){let top=0;for(const[k,t]of map){if(t===DUG||t===FLOW)continue;const y=+k.split(',')[1];if(y>top)top=y}const g=camera.aspect<1?Math.pow(1/camera.aspect,.75):1,ty=Math.min(8,Math.max(0,top/2));controls.target.set(0,ty,0);camera.position.set(27*g,ty+24*g,32*g)}
+  if(mode==='island'){let top=0;for(const[k,t]of map){if(t===DUG||t===FLOW)continue;const y=+k.split(',')[1];if(y>top)top=y}const g=camera.aspect<1?Math.pow(1/camera.aspect,.75):1,ty=Math.min(8,Math.max(0,top/2));const r=HALF/24;controls.target.set(0,ty,0);camera.position.set(27*g*r,ty+24*g*r,32*g*r)}
   else{controls.target.set(pl.x,pl.y+1.1,pl.z);camera.position.set(pl.x-Math.sin(pl.h)*7*f,pl.y+4.2*f,pl.z-Math.cos(pl.h)*7*f)}
   controls.update();need=true};
  function setMode(m){mode=m==='island'?'island':'player';const isl=mode==='island';
-  controls.enablePan=isl;controls.touches={ONE:0,TWO:isl?2:3};controls.minDistance=isl?4:2.5;controls.maxDistance=isl?120:45;
+  controls.enablePan=isl;controls.touches={ONE:0,TWO:isl?2:3};controls.minDistance=isl?4:2.5;controls.maxDistance=isl?170:45;
   if(pRoot){pRoot.visible=!isl;pSh.visible=!isl}stick.x=stick.y=0;lift=0;home()}
  controls.addEventListener('change',()=>{if(mode==='island'){const t=controls.target,b=new Box3(new Vector3(-HALF,MINY+2,-HALF),new Vector3(HALF,MAXY-4,HALF));const c=t.clone().clamp(b.min,b.max);if(!c.equals(t)){camera.position.add(c.clone().sub(t));t.copy(c)}}need=true});
 
